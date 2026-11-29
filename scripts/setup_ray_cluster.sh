@@ -14,6 +14,10 @@ TPU_CHIPS="${TPU_CHIPS:-1}"
 RAY_PORT="${RAY_PORT:-6379}"
 DASHBOARD_PORT="${DASHBOARD_PORT:-8265}"
 
+# Prevent systemd-logind (RemoveIPC=yes) from wiping /dev/shm/torch_tpu_cache after SSH logout
+sudo loginctl enable-linger "$(whoami)" 2>/dev/null || true
+mkdir -p /dev/shm/torch_tpu_cache
+
 source "${HOME}/venvs/torchtpu/bin/activate"
 export PYTHONPATH="${HOME}/src/torchtitan:${HOME}/diy-verl-grpo-torchtpu:${PYTHONPATH:-}"
 export VERL_PLATFORM=tpu
