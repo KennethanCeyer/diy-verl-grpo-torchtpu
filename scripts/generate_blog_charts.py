@@ -1,11 +1,13 @@
 """Generate minimalist, borderless round-square monotone charts matching blog.sungmin.me.
 
 Visual design system (exact parity with blog.sungmin.me):
-  - Flat borderless panels (#F6F7F9) on #FFFFFF canvas with #101216 primary series,
+  - Flat borderless cards (#F6F7F9) on #FFFFFF canvas with #101216 primary series,
     #8B92A1 / #CED3DC comparison series, and subtle #E8EAEE horizontal gridlines.
+  - Card-first geometry: every rounded surface card is laid out first in figure
+    coordinates, and every title, legend, tick, axis label, and value annotation is
+    strictly bounded inside its enclosing card with verified padding (zero overflow).
   - Zero-based y-axes on all bar charts (researcher-grade, non-exaggerated proportions).
-  - Rounded bar corners, exact blog typography (Plus Jakarta Sans + Pretendard).
-  - Crisp 1:1 round-square card (1200x1200 px), zero slide headers/footers, zero middle dots.
+  - Crisp 1:1 round-square card (1200x1200 px) with Plus Jakarta Sans + Pretendard.
 """
 
 from __future__ import annotations
@@ -41,6 +43,12 @@ BG_WHITE = "#FFFFFF"
 BG_SURFACE = "#F6F7F9"
 BG_SURFACE_ALT = "#ECEFF3"
 
+# Uniform two-card geometry in figure coordinates (0..1)
+CARD_X = 0.045
+CARD_W = 0.910
+TOP_CARD = (CARD_X, 0.522, CARD_W, 0.433)  # y: 0.522 .. 0.955
+BOT_CARD = (CARD_X, 0.045, CARD_W, 0.433)  # y: 0.045 .. 0.478
+
 
 def configure_fonts(lang: str) -> None:
     """Register Plus Jakarta Sans and Pretendard so Matplotlib matches blog.sungmin.me."""
@@ -70,14 +78,123 @@ def configure_fonts(lang: str) -> None:
             "lines.linewidth": 2.3,
             "font.family": "sans-serif",
             "font.sans-serif": family_order,
-            "font.size": 10.5,
+            "font.size": 10.0,
             "axes.unicode_minus": False,
         }
     )
 
 
-def save_round_square(fig: plt.Figure, output_path: Path, size: int = 1200, radius: int = 44) -> None:
-    """Render Matplotlib figure onto a 1:1 round-square card with subtle anti-aliased edge."""
+def _assert_inside_cards(
+    fig: plt.Figure,
+    card_axes: list[tuple[tuple[float, float, float, float], plt.Axes]],
+    min_pad: float = 0.010,
+) -> None:
+    """Verify every axis text artist stays strictly inside its enclosing card."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    inv = fig.transFigure.inverted()
+
+    violations: list[str] = []
+    for (cx, cy, cw, ch), ax in card_axes:
+        xmin, xmax = ax.get_xlim()
+        ymin, ymax = ax.get_ylim()
+        lo_x, hi_x = min(xmin, xmax), max(xmin, xmax)
+        lo_y, hi_y = min(ymin, ymax), max(ymin, ymax)
+        vis_xticks = [
+            lbl for pos, lbl in zip(ax.get_xticks(), ax.get_xticklabels()) if lo_x - 1e-6 <= pos <= hi_x + 1e-6
+        ]
+        vis_yticks = [
+            lbl for pos, lbl in zip(ax.get_yticks(), ax.get_yticklabels()) if lo_y - 1e-6 <= pos <= hi_y + 1e-6
+        ]
+        artists = [
+            ax.xaxis.label,
+            ax.yaxis.label,
+            *vis_xticks,
+            *vis_yticks,
+            *ax.texts,
+        ]
+        leg = ax.get_legend()
+        if leg is not None:
+            artists.append(leg)
+
+        for art in artists:
+            if not art.get_visible():
+                continue
+            if hasattr(art, "get_text") and not art.get_text().strip():
+                continue
+            bbox = art.get_window_extent(renderer=renderer)
+            if bbox.width <= 0 or bbox.height <= 0:
+                continue
+            (x0, y0), (x1, y1) = inv.transform([[bbox.x0, bbox.y0], [bbox.x1, bbox.y1]])
+            label = art.get_text().replace("\n", " ") if hasattr(art, "get_text") else type(art).__name__
+            if x0 < cx + min_pad or x1 > cx + cw - min_pad or y0 < cy + min_pad or y1 > cy + ch - min_pad:
+                violations.append(
+                    f"{label!r}: box=({x0:.3f},{y0:.3f})-({x1:.3f},{y1:.3f}) "
+                    f"outside card=({cx:.3f},{cy:.3f})-({cx + cw:.3f},{cy + ch:.3f})"
+                )
+
+    if violations:
+        raise ValueError("Chart text overflowed card boundaries:\n  " + "\n  ".join(violations))
+
+
+def _create_two_card_figure(
+    top_title: str,
+    bot_title: str,
+    *,
+    ax_left: float = 0.175,
+    ax_right: float = 0.915,
+    top_pad_bot: float = 0.088,
+    top_pad_top: float = 0.098,
+    bot_pad_bot: float = 0.092,
+    bot_pad_top: float = 0.098,
+) -> tuple[plt.Figure, plt.Axes, plt.Axes, list[tuple[tuple[float, float, float, float], plt.Axes]]]:
+    """Create a 6x6in figure with two uniform rounded #F6F7F9 cards and aligned titles."""
+    fig = plt.figure(figsize=(6.0, 6.0), dpi=200)
+
+    axes: list[plt.Axes] = []
+    cards = [
+        (TOP_CARD, top_title, top_pad_bot, top_pad_top),
+        (BOT_CARD, bot_title, bot_pad_bot, bot_pad_top),
+    ]
+    for (cx, cy, cw, ch), title, p_bot, p_top in cards:
+        bg = patches.FancyBboxPatch(
+            (cx, cy),
+            cw,
+            ch,
+            boxstyle="round,pad=0.0,rounding_size=0.028",
+            facecolor=BG_SURFACE,
+            edgecolor="none",
+            transform=fig.transFigure,
+            zorder=-1,
+        )
+        fig.patches.append(bg)
+        fig.text(
+            cx + 0.036,
+            cy + ch - 0.034,
+            title,
+            fontsize=10.8,
+            fontweight="bold",
+            color=INK_DARK,
+            ha="left",
+            va="top",
+        )
+        ax = fig.add_axes([ax_left, cy + p_bot, ax_right - ax_left, ch - p_bot - p_top])
+        axes.append(ax)
+
+    return fig, axes[0], axes[1], [(TOP_CARD, axes[0]), (BOT_CARD, axes[1])]
+
+
+def save_round_square(
+    fig: plt.Figure,
+    output_path: Path,
+    card_axes: list[tuple[tuple[float, float, float, float], plt.Axes]] | None = None,
+    size: int = 1200,
+    radius: int = 44,
+) -> None:
+    """Validate bounds and render Matplotlib figure onto a 1:1 round-square card."""
+    if card_axes is not None:
+        _assert_inside_cards(fig, card_axes)
+
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=200, facecolor=BG_WHITE, bbox_inches=None)
     plt.close(fig)
@@ -85,7 +202,7 @@ def save_round_square(fig: plt.Figure, output_path: Path, size: int = 1200, radi
 
     raw = Image.open(buf).convert("RGBA")
     card = Image.new("RGBA", (size, size), (255, 255, 255, 255))
-    inner_margin = 24
+    inner_margin = 20
     target = size - 2 * inner_margin
     raw.thumbnail((target, target), Image.Resampling.LANCZOS)
     ox = (size - raw.width) // 2
@@ -122,28 +239,12 @@ def save_round_square(fig: plt.Figure, output_path: Path, size: int = 1200, radi
     out.save(output_path, format="PNG", optimize=True)
 
 
-def _add_surface_backdrop(fig: plt.Figure, ax: plt.Axes, pad_x: float = 0.085, pad_y_top: float = 0.065, pad_y_bot: float = 0.065) -> None:
-    """Place a borderless rounded #F6F7F9 surface behind an axes panel."""
-    pos = ax.get_position()
-    bg = patches.FancyBboxPatch(
-        (pos.x0 - pad_x, pos.y0 - pad_y_bot),
-        pos.width + pad_x + 0.03,
-        pos.height + pad_y_top + pad_y_bot,
-        boxstyle="round,pad=0.0,rounding_size=0.03",
-        facecolor=BG_SURFACE,
-        edgecolor="none",
-        transform=fig.transFigure,
-        zorder=-1,
-    )
-    fig.patches.append(bg)
-
-
 def style_axes(ax: plt.Axes, grid_axis: str = "y") -> None:
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(GRID_COLOR)
     ax.spines["bottom"].set_linewidth(1.0)
-    ax.tick_params(length=0, pad=6)
+    ax.tick_params(length=0, pad=6, labelsize=9.2)
     if grid_axis:
         ax.grid(axis=grid_axis, linestyle="-", linewidth=0.9, color=GRID_COLOR)
     ax.set_axisbelow(True)
@@ -156,7 +257,7 @@ def _draw_rounded_bars(
     width: float,
     colors: list[str],
     label_specs: list[tuple[str, bool]] | None = None,
-    label_fontsize: float = 8.6,
+    label_fontsize: float = 8.4,
 ) -> None:
     """Draw borderless vertical bars with softly rounded top corners."""
     ymin, ymax = ax.get_ylim()
@@ -180,14 +281,15 @@ def _draw_rounded_bars(
             txt, bold = label_specs[idx]
             ax.text(
                 x,
-                h + yrange * 0.024,
+                h + yrange * 0.025,
                 txt,
                 ha="center",
                 va="bottom",
                 fontsize=label_fontsize,
                 fontweight="bold" if bold else "medium",
                 color=INK_DARK if bold else INK_MID,
-                zorder=4,
+                bbox={"facecolor": BG_SURFACE, "edgecolor": "none", "pad": 0.6},
+                zorder=5,
             )
 
 
@@ -217,68 +319,95 @@ def _draw_rounded_hbars(
 
 def plot_training_dynamics(data: dict[str, Any], output: Path, lang: str) -> None:
     """Chart 1: GRPO training reward & KL divergence trajectories across all runs."""
-    fig = plt.figure(figsize=(6.0, 6.0), dpi=200)
-    gs = fig.add_gridspec(2, 1, left=0.16, right=0.92, top=0.89, bottom=0.11, hspace=0.42)
-    ax_top = fig.add_subplot(gs[0])
-    ax_bot = fig.add_subplot(gs[1])
-    _add_surface_backdrop(fig, ax_top, pad_x=0.11, pad_y_top=0.065, pad_y_bot=0.055)
-    _add_surface_backdrop(fig, ax_bot, pad_x=0.11, pad_y_top=0.065, pad_y_bot=0.075)
+    top_title = "GRPO 스텝별 학습 보상" if lang == "ko" else "GRPO Training Reward"
+    bot_title = "정책 KL 발산 (vs. Reference)" if lang == "ko" else "Policy KL Divergence"
+    fig, ax_top, ax_bot, card_axes = _create_two_card_figure(
+        top_title,
+        bot_title,
+        ax_left=0.175,
+        ax_right=0.915,
+        top_pad_bot=0.070,
+        top_pad_top=0.125,
+        bot_pad_bot=0.098,
+        bot_pad_top=0.092,
+    )
 
     vg = data["training"]["verifiable_gated"]
     hg = data["training"]["heuristic_gated"]
     go = data["training"]["grammar_only"]
     nh = data["training"].get("neural_hybrid")
 
-    if lang == "ko":
-        ax_top.set_title("GRPO 스텝별 학습 보상 (Mean Reward)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_top.set_ylabel("평균 보상")
-        ax_bot.set_title("정책 KL Divergence (vs. Reference)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_bot.set_xlabel("GRPO 스텝")
-        ax_bot.set_ylabel("KL")
-    else:
-        ax_top.set_title("GRPO Training Reward", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_top.set_ylabel("Mean Reward")
-        ax_bot.set_title("Policy KL Divergence (vs. Reference)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_bot.set_xlabel("GRPO Step")
-        ax_bot.set_ylabel("KL")
+    ax_top.set_ylabel("보상" if lang == "ko" else "Reward", labelpad=8)
+    ax_bot.set_xlabel("GRPO 스텝" if lang == "ko" else "GRPO Step", labelpad=6)
+    ax_bot.set_ylabel("KL", labelpad=8)
 
     if nh is not None:
-        ax_top.plot(nh["steps"], nh["total_reward"], color=INK_DARK, linewidth=2.4, label="Rules + Judges (100 steps)")
-        ax_top.plot(hg["steps"], hg["total_reward"], color="#4B5563", linewidth=1.9, linestyle="-", label="Multi-Obj Gated (60 steps)")
-        ax_top.plot(vg["steps"], vg["total_reward"], color=SERIES_MID, linewidth=1.8, linestyle="--", label="Verifiable Gated (60 steps)")
-        ax_top.plot(go["steps"], go["total_reward"], color=SERIES_LIGHT, linewidth=1.7, linestyle="-", label="Grammar-Only (60 steps)")
-    else:
-        ax_top.plot(hg["steps"], hg["total_reward"], color=INK_DARK, linewidth=2.4, label="Multi-Obj Gated")
-        ax_top.plot(vg["steps"], vg["total_reward"], color=SERIES_MID, linewidth=2.0, linestyle="--", label="Verifiable Gated")
+        ax_top.plot(nh["steps"], nh["total_reward"], color=INK_DARK, linewidth=2.3, label="Rules + Judges")
+        ax_top.plot(hg["steps"], hg["total_reward"], color="#4B5563", linewidth=1.9, linestyle="-", label="Multi-Obj")
+        ax_top.plot(vg["steps"], vg["total_reward"], color=SERIES_MID, linewidth=1.8, linestyle="--", label="Verifiable")
         ax_top.plot(go["steps"], go["total_reward"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-", label="Grammar-Only")
-    ax_top.set_ylim(0.0, 1.08)
-    ax_top.legend(frameon=False, loc="lower right", ncol=2 if nh else 1, fontsize=7.6)
+    else:
+        ax_top.plot(hg["steps"], hg["total_reward"], color=INK_DARK, linewidth=2.3, label="Multi-Obj")
+        ax_top.plot(vg["steps"], vg["total_reward"], color=SERIES_MID, linewidth=1.9, linestyle="--", label="Verifiable")
+        ax_top.plot(go["steps"], go["total_reward"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-", label="Grammar-Only")
+
+    ax_top.set_xlim(-2, 102)
+    ax_top.set_xticks([0, 20, 40, 60, 80, 100])
+    ax_top.set_ylim(0.0, 1.05)
+    ax_top.set_yticks([0.0, 0.25, 0.50, 0.75, 1.0])
+    # Single clean legend row strictly ABOVE plot area — zero curve collision
+    ax_top.legend(
+        frameon=False,
+        loc="lower left",
+        bbox_to_anchor=(-0.02, 1.04),
+        ncol=4 if nh else 3,
+        fontsize=7.3,
+        columnspacing=0.95,
+        handlelength=1.6,
+        handletextpad=0.45,
+        borderaxespad=0.0,
+    )
     style_axes(ax_top, "y")
 
     if nh is not None:
-        ax_bot.plot(nh["steps"], nh["kl"], color=INK_DARK, linewidth=2.2, label="Rules + Judges")
-        ax_bot.plot(hg["steps"], hg["kl"], color="#4B5563", linewidth=1.8, linestyle="-", label="Multi-Obj Gated")
-        ax_bot.plot(vg["steps"], vg["kl"], color=SERIES_MID, linewidth=1.8, linestyle="--", label="Verifiable Gated")
-        ax_bot.plot(go["steps"], go["kl"], color=SERIES_LIGHT, linewidth=1.7, linestyle="-", label="Grammar-Only")
+        ax_bot.plot(nh["steps"], nh["kl"], color=INK_DARK, linewidth=2.2)
+        ax_bot.plot(hg["steps"], hg["kl"], color="#4B5563", linewidth=1.8, linestyle="-")
+        ax_bot.plot(vg["steps"], vg["kl"], color=SERIES_MID, linewidth=1.8, linestyle="--")
+        ax_bot.plot(go["steps"], go["kl"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-")
     else:
-        ax_bot.plot(hg["steps"], hg["kl"], color=INK_DARK, linewidth=2.2, label="Multi-Obj Gated")
-        ax_bot.plot(vg["steps"], vg["kl"], color=SERIES_MID, linewidth=1.9, linestyle="--", label="Verifiable Gated")
-        ax_bot.plot(go["steps"], go["kl"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-", label="Grammar-Only")
-    ax_bot.set_ylim(bottom=0.0)
-    ax_bot.legend(frameon=False, loc="upper left", ncol=2 if nh else 1, fontsize=7.6)
+        ax_bot.plot(hg["steps"], hg["kl"], color=INK_DARK, linewidth=2.2)
+        ax_bot.plot(vg["steps"], vg["kl"], color=SERIES_MID, linewidth=1.9, linestyle="--")
+        ax_bot.plot(go["steps"], go["kl"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-")
+
+    max_kl = max(
+        max(vg["kl"]),
+        max(hg["kl"]),
+        max(go["kl"]),
+        max(nh["kl"]) if nh else 0.0,
+    )
+    ax_bot.set_xlim(-2, 102)
+    ax_bot.set_xticks([0, 20, 40, 60, 80, 100])
+    ax_bot.set_ylim(0.0, max(0.80, round(max_kl * 1.15, 2)))
+    ax_bot.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8])
     style_axes(ax_bot, "y")
 
-    save_round_square(fig, output)
+    save_round_square(fig, output, card_axes)
 
 
 def plot_canonical_benchmark(data: dict[str, Any], output: Path, lang: str) -> None:
-    """Chart 2: 5-policy canonical GLEU-4 & Edit-F0.5 on two completely unseen benchmarks."""
-    fig = plt.figure(figsize=(6.0, 6.0), dpi=200)
-    gs = fig.add_gridspec(2, 1, left=0.14, right=0.93, top=0.89, bottom=0.11, hspace=0.46)
-    ax1 = fig.add_subplot(gs[0])
-    ax2 = fig.add_subplot(gs[1])
-    _add_surface_backdrop(fig, ax1, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.055)
-    _add_surface_backdrop(fig, ax2, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.075)
+    """Chart 2: 5-policy canonical GLEU-4 & Edit-F0.5 on two unseen benchmarks."""
+    top_title = "비공개 JFLEG 테스트 (n=250)" if lang == "ko" else "Unseen JFLEG Test (n=250)"
+    bot_title = "비공개 W&I+LOCNESS (n=250)" if lang == "ko" else "Unseen W&I+LOCNESS (n=250)"
+    fig, ax1, ax2, card_axes = _create_two_card_figure(
+        top_title,
+        bot_title,
+        ax_left=0.165,
+        ax_right=0.918,
+        top_pad_bot=0.095,
+        top_pad_top=0.118,
+        bot_pad_bot=0.095,
+        bot_pad_top=0.092,
+    )
 
     ev_j = data["evaluation"]["jfleg"]
     ev_w = data["evaluation"].get("wi_locness", data["evaluation"]["coedit"])
@@ -291,33 +420,37 @@ def plot_canonical_benchmark(data: dict[str, Any], output: Path, lang: str) -> N
     x = np.arange(len(systems))
     w = 0.34
 
-    if lang == "ko":
-        ax1.set_title("비공개 JFLEG 테스트 (4-Ref, n=250)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("점수 (0 - 100)")
-        ax2.set_title("비공개 BEA-2019 W&I+LOCNESS (n=250)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax2.set_ylabel("점수 (0 - 100)")
-    else:
-        ax1.set_title("Unseen JFLEG Test (4-Ref, n=250)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("Score (0 - 100)")
-        ax2.set_title("Unseen BEA-2019 W&I+LOCNESS (n=250)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax2.set_ylabel("Score (0 - 100)")
+    ylabel = "점수" if lang == "ko" else "Score"
+    ax1.set_ylabel(ylabel, labelpad=8)
+    ax2.set_ylabel(ylabel, labelpad=8)
 
     for ax, ev in ((ax1, ev_j), (ax2, ev_w)):
         gleu_vals = [ev[s]["gleu"] for s in systems]
         f05_vals = [ev[s]["edit_f05"] for s in systems]
         ax.set_xlim(-0.55, len(systems) - 0.45)
-        ax.set_ylim(0, 68)
+        ax.set_ylim(0, 62)
+        ax.set_yticks([0, 20, 40, 60])
         gleu_colors = [SERIES_LIGHT if i < 2 else (INK_DARK if i >= 3 else "#4B5563") for i in range(len(systems))]
         f05_colors = [SERIES_FAINT if i < 2 else (SERIES_MID if i >= 3 else SERIES_LIGHT) for i in range(len(systems))]
         _draw_rounded_bars(
-            ax, x - w / 2 - 0.015, gleu_vals, w * 0.90, gleu_colors,
-            [(f"{v:.1f}", i >= 3) for i, v in enumerate(gleu_vals)], label_fontsize=7.6,
+            ax,
+            x - w / 2 - 0.015,
+            gleu_vals,
+            w * 0.90,
+            gleu_colors,
+            [(f"{v:.1f}", i >= 3) for i, v in enumerate(gleu_vals)],
+            label_fontsize=7.6,
         )
         _draw_rounded_bars(
-            ax, x + w / 2 + 0.015, f05_vals, w * 0.90, f05_colors,
-            [(f"{v:.1f}", False) for v in f05_vals], label_fontsize=7.4,
+            ax,
+            x + w / 2 + 0.015,
+            f05_vals,
+            w * 0.90,
+            f05_colors,
+            [(f"{v:.1f}", False) for v in f05_vals],
+            label_fontsize=7.4,
         )
-        ax.set_xticks(x, sys_labels, fontsize=8.8)
+        ax.set_xticks(x, sys_labels, fontsize=8.4)
         style_axes(ax, "y")
 
     ax1.legend(
@@ -326,22 +459,30 @@ def plot_canonical_benchmark(data: dict[str, Any], output: Path, lang: str) -> N
             patches.Patch(facecolor=SERIES_MID, edgecolor="none", label="Edit-Span F0.5"),
         ],
         frameon=False,
-        loc="upper left",
+        loc="lower right",
+        bbox_to_anchor=(1.0, 1.04),
         ncol=2,
-        fontsize=8.4,
+        fontsize=8.2,
+        borderaxespad=0.0,
     )
 
-    save_round_square(fig, output)
+    save_round_square(fig, output, card_axes)
 
 
 def plot_reward_hacking_tradeoff(data: dict[str, Any], output: Path, lang: str) -> None:
     """Chart 3: Neural CoLA syntactic acceptability vs. Multilingual-E5 semantic fidelity."""
-    fig = plt.figure(figsize=(6.0, 6.0), dpi=200)
-    gs = fig.add_gridspec(2, 1, left=0.14, right=0.93, top=0.89, bottom=0.11, hspace=0.46)
-    ax1 = fig.add_subplot(gs[0])
-    ax2 = fig.add_subplot(gs[1])
-    _add_surface_backdrop(fig, ax1, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.055)
-    _add_surface_backdrop(fig, ax2, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.075)
+    top_title = "문법 수용률 RoBERTa-CoLA (%)" if lang == "ko" else "Grammatical Acceptability CoLA (%)"
+    bot_title = "의미 유사도 Multilingual-E5 (%)" if lang == "ko" else "Semantic Similarity E5 (%)"
+    fig, ax1, ax2, card_axes = _create_two_card_figure(
+        top_title,
+        bot_title,
+        ax_left=0.165,
+        ax_right=0.918,
+        top_pad_bot=0.095,
+        top_pad_top=0.118,
+        bot_pad_bot=0.095,
+        bot_pad_top=0.118,
+    )
 
     ev_j = data["evaluation"]["jfleg"]
     ev_w = data["evaluation"].get("wi_locness", ev_j)
@@ -355,16 +496,8 @@ def plot_reward_hacking_tradeoff(data: dict[str, Any], output: Path, lang: str) 
     x = np.arange(len(systems))
     w = 0.34
 
-    if lang == "ko":
-        ax1.set_title("문법 수용률 RoBERTa-CoLA (%)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("수용률 (%)")
-        ax2.set_title("의미 유사도 Multilingual-E5 (%)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax2.set_ylabel("의미 유사도 (%)")
-    else:
-        ax1.set_title("Grammatical Acceptability RoBERTa-CoLA (%)", loc="left", fontsize=11.2, fontweight="bold", pad=12)
-        ax1.set_ylabel("CoLA (%)")
-        ax2.set_title("Semantic Similarity Multilingual-E5 (%)", loc="left", fontsize=11.2, fontweight="bold", pad=12)
-        ax2.set_ylabel("E5 Sim (%)")
+    ax1.set_ylabel("CoLA (%)", labelpad=6)
+    ax2.set_ylabel("E5 (%)", labelpad=6)
 
     cola_w = [ev_w[s].get("cola_acceptability_pct", 0.0) for s in systems]
     cola_c = [ev_c[s].get("cola_acceptability_pct", 0.0) for s in systems]
@@ -372,99 +505,126 @@ def plot_reward_hacking_tradeoff(data: dict[str, Any], output: Path, lang: str) 
     e5_w = [ev_w[s].get("e5_semantic_sim_pct", 0.0) for s in systems]
 
     ax1.set_xlim(-0.55, len(systems) - 0.45)
-    ax1.set_ylim(0, 124)
+    ax1.set_ylim(0, 112)
     ax1.set_yticks([0, 25, 50, 75, 100])
     _draw_rounded_bars(
-        ax1, x - w / 2 - 0.015, cola_w, w * 0.90,
+        ax1,
+        x - w / 2 - 0.015,
+        cola_w,
+        w * 0.90,
         [SERIES_LIGHT if i < 2 else (INK_DARK if i == len(systems) - 1 else "#4B5563") for i in range(len(systems))],
-        [(f"{v:.1f}", i == len(systems) - 1) for i, v in enumerate(cola_w)], label_fontsize=7.4,
+        [(f"{v:.1f}", i == len(systems) - 1) for i, v in enumerate(cola_w)],
+        label_fontsize=7.4,
     )
     _draw_rounded_bars(
-        ax1, x + w / 2 + 0.015, cola_c, w * 0.90,
+        ax1,
+        x + w / 2 + 0.015,
+        cola_c,
+        w * 0.90,
         [SERIES_FAINT if i < 2 else (SERIES_MID if i == len(systems) - 1 else SERIES_LIGHT) for i in range(len(systems))],
-        [(f"{v:.1f}", i == len(systems) - 1) for i, v in enumerate(cola_c)], label_fontsize=7.4,
+        [(f"{v:.1f}", i == len(systems) - 1) for i, v in enumerate(cola_c)],
+        label_fontsize=7.4,
     )
-    ax1.set_xticks(x, sys_labels, fontsize=8.8)
+    ax1.set_xticks(x, sys_labels, fontsize=8.4)
     ax1.legend(
         handles=[
             patches.Patch(facecolor=INK_DARK, edgecolor="none", label="W&I+LOCNESS"),
             patches.Patch(facecolor=SERIES_MID, edgecolor="none", label="CoEdIT"),
         ],
         frameon=False,
-        loc="upper right",
+        loc="lower right",
+        bbox_to_anchor=(1.0, 1.04),
         ncol=2,
-        fontsize=8.2,
+        fontsize=8.0,
+        borderaxespad=0.0,
     )
     style_axes(ax1, "y")
 
     ax2.set_xlim(-0.55, len(systems) - 0.45)
-    ax2.set_ylim(0, 124)
+    ax2.set_ylim(0, 112)
     ax2.set_yticks([0, 25, 50, 75, 100])
     _draw_rounded_bars(
-        ax2, x - w / 2 - 0.015, e5_j, w * 0.90,
+        ax2,
+        x - w / 2 - 0.015,
+        e5_j,
+        w * 0.90,
         [SERIES_LIGHT if i < 2 else (INK_DARK if i >= 3 else "#4B5563") for i in range(len(systems))],
-        [(f"{v:.1f}", i >= 3) for i, v in enumerate(e5_j)], label_fontsize=7.4,
+        [(f"{v:.1f}", i >= 3) for i, v in enumerate(e5_j)],
+        label_fontsize=7.4,
     )
     _draw_rounded_bars(
-        ax2, x + w / 2 + 0.015, e5_w, w * 0.90,
+        ax2,
+        x + w / 2 + 0.015,
+        e5_w,
+        w * 0.90,
         [SERIES_FAINT if i < 2 else (SERIES_MID if i >= 3 else SERIES_LIGHT) for i in range(len(systems))],
-        [(f"{v:.1f}", False) for v in e5_w], label_fontsize=7.4,
+        [(f"{v:.1f}", False) for v in e5_w],
+        label_fontsize=7.4,
     )
-    ax2.set_xticks(x, sys_labels, fontsize=8.8)
+    ax2.set_xticks(x, sys_labels, fontsize=8.4)
     ax2.legend(
         handles=[
             patches.Patch(facecolor=INK_DARK, edgecolor="none", label="JFLEG"),
             patches.Patch(facecolor=SERIES_MID, edgecolor="none", label="W&I+LOCNESS"),
         ],
         frameon=False,
-        loc="upper right",
+        loc="lower right",
+        bbox_to_anchor=(1.0, 1.04),
         ncol=2,
-        fontsize=8.2,
+        fontsize=8.0,
+        borderaxespad=0.0,
     )
     style_axes(ax2, "y")
 
-    save_round_square(fig, output)
+    save_round_square(fig, output, card_axes)
 
 
 def plot_torchtpu_profiling(data: dict[str, Any], output: Path, lang: str) -> None:
     """Chart 4: TorchTPU 0.2.0 steady-state step breakdown & per-chip HBM utilization."""
-    fig = plt.figure(figsize=(6.0, 6.0), dpi=200)
-    gs = fig.add_gridspec(2, 1, left=0.30, right=0.91, top=0.89, bottom=0.12, hspace=0.52, height_ratios=[1.25, 0.85])
-    ax_top = fig.add_subplot(gs[0])
-    ax_bot = fig.add_subplot(gs[1])
-    _add_surface_backdrop(fig, ax_top, pad_x=0.25, pad_y_top=0.065, pad_y_bot=0.075)
-    _add_surface_backdrop(fig, ax_bot, pad_x=0.25, pad_y_top=0.065, pad_y_bot=0.085)
-
     sys_prof = data["systems"]
     stages = sys_prof["step_breakdown_s"]
     hbm = sys_prof["hbm_gb"]
     cap = float(hbm.get("capacity", 31.24))
 
+    top_title = "스텝당 구간별 소요 시간 (Steady-State)" if lang == "ko" else "Steady-State Step Breakdown"
+    bot_title = (
+        f"TPU v6e HBM 점유량 (가용 {cap:.1f} GiB)"
+        if lang == "ko"
+        else f"TPU v6e Peak HBM ({cap:.1f} GiB Usable)"
+    )
+
+    fig, ax_top, ax_bot, card_axes = _create_two_card_figure(
+        top_title,
+        bot_title,
+        ax_left=0.335,
+        ax_right=0.915,
+        top_pad_bot=0.095,
+        top_pad_top=0.088,
+        bot_pad_bot=0.105,
+        bot_pad_top=0.095,
+    )
+
     if lang == "ko":
         stage_names = [
-            "tpu-sync 가중치 동기화",
-            "TorchTitan FSDP 학습",
-            "Ref 정책 Log-Prob",
-            "CPU 보상 및 어드밴티지",
-            "vLLM Rollout (오버랩)",
+            "tpu-sync 동기화",
+            "TorchTitan 학습",
+            "Ref Log-Prob",
+            "CPU 보상 계산",
+            "vLLM Rollout",
         ]
-        ax_top.set_title("스텝당 지연 시간 (Steady-State)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_top.set_xlabel("초 / 스텝")
-        ax_bot.set_title(f"TPU v6e HBM 점유량 (가용 {cap:.1f} GiB)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_bot.set_xlabel("GiB")
+        ax_top.set_xlabel("초 / 스텝", labelpad=6)
+        ax_bot.set_xlabel("GiB", labelpad=6)
         hbm_labels = ["Trainer (TorchTitan)", "Rollout (vLLM)"]
     else:
         stage_names = [
-            "tpu-sync Weight Sync",
-            "TorchTitan FSDP Step",
-            "Ref Policy Log-Prob",
-            "CPU Reward & Adv",
-            "vLLM Rollout (Overlap)",
+            "tpu-sync Sync",
+            "TorchTitan FSDP",
+            "Ref Log-Prob",
+            "CPU Reward",
+            "vLLM Rollout",
         ]
-        ax_top.set_title("Steady-State Step Breakdown", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_top.set_xlabel("Seconds / Step")
-        ax_bot.set_title(f"TPU v6e Peak HBM ({cap:.1f} GiB Usable)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax_bot.set_xlabel("GiB")
+        ax_top.set_xlabel("Seconds / Step", labelpad=6)
+        ax_bot.set_xlabel("GiB", labelpad=6)
         hbm_labels = ["Trainer (TorchTitan)", "Rollout (vLLM)"]
 
     stage_vals = [
@@ -477,20 +637,21 @@ def plot_torchtpu_profiling(data: dict[str, Any], output: Path, lang: str) -> No
     y_pos = np.arange(len(stage_names))
     bar_colors = [INK_DARK, "#374151", SERIES_MID, SERIES_LIGHT, SERIES_FAINT]
     max_val = max(stage_vals) if stage_vals else 1.0
-    ax_top.set_xlim(0, max_val * 1.42)
+    ax_top.set_xlim(0, max_val * 1.52)
     ax_top.set_ylim(-0.6, len(stage_names) - 0.4)
     ax_top.invert_yaxis()
     _draw_rounded_hbars(ax_top, y_pos, stage_vals, 0.56, bar_colors)
-    ax_top.set_yticks(y_pos, stage_names, fontsize=9.0)
+    ax_top.set_yticks(y_pos, stage_names, fontsize=8.8)
     total_s = sum(stage_vals)
     for y, val in zip(y_pos, stage_vals):
         pct = 100.0 * val / max(total_s, 1e-6)
         ax_top.text(
-            val + max_val * 0.03,
+            val + max_val * 0.035,
             y,
             f"{val:.2f}s ({pct:.0f}%)",
             va="center",
-            fontsize=8.6,
+            ha="left",
+            fontsize=8.3,
             fontweight="semibold",
             color=INK_DARK,
         )
@@ -498,27 +659,27 @@ def plot_torchtpu_profiling(data: dict[str, Any], output: Path, lang: str) -> No
 
     hbm_vals = [hbm["trainer_peak"], hbm["rollout_peak"]]
     y_h = np.arange(2)
-    ax_bot.set_xlim(0, cap * 1.32)
+    ax_bot.set_xlim(0, cap * 1.42)
     ax_bot.set_ylim(-0.6, 1.6)
     ax_bot.invert_yaxis()
-    _draw_rounded_hbars(ax_bot, y_h, [cap, cap], 0.50, [BG_SURFACE_ALT, BG_SURFACE_ALT])
-    _draw_rounded_hbars(ax_bot, y_h, hbm_vals, 0.50, [INK_DARK, SERIES_MID])
+    _draw_rounded_hbars(ax_bot, y_h, [cap, cap], 0.48, [BG_SURFACE_ALT, BG_SURFACE_ALT])
+    _draw_rounded_hbars(ax_bot, y_h, hbm_vals, 0.48, [INK_DARK, SERIES_MID])
     ax_bot.axvline(cap, color=INK_MUTED, linestyle="--", linewidth=1.1, zorder=4)
-    ax_bot.set_yticks(y_h, hbm_labels, fontsize=9.0)
+    ax_bot.set_yticks(y_h, hbm_labels, fontsize=8.8)
     for y, val in zip(y_h, hbm_vals):
         ax_bot.text(
-            cap + 1.0,
+            cap + 1.2,
             y,
             f"{val:.1f} GiB",
             va="center",
             ha="left",
-            fontsize=8.8,
+            fontsize=8.5,
             fontweight="semibold",
             color=INK_DARK,
         )
     style_axes(ax_bot, "x")
 
-    save_round_square(fig, output)
+    save_round_square(fig, output, card_axes)
 
 
 def plot_weight_sync_comparison(data: dict[str, Any], output: Path, lang: str) -> None:
@@ -529,69 +690,75 @@ def plot_weight_sync_comparison(data: dict[str, Any], output: Path, lang: str) -
     tpu_s = comp["tpu_sync"]
     pla_s = comp["ray_plasma_store"]
 
-    fig = plt.figure(figsize=(6.0, 6.0), dpi=200)
-    gs = fig.add_gridspec(2, 1, left=0.16, right=0.92, top=0.89, bottom=0.11, hspace=0.46)
-    ax1 = fig.add_subplot(gs[0])
-    ax2 = fig.add_subplot(gs[1])
-    _add_surface_backdrop(fig, ax1, pad_x=0.11, pad_y_top=0.065, pad_y_bot=0.055)
-    _add_surface_backdrop(fig, ax2, pad_x=0.11, pad_y_top=0.065, pad_y_bot=0.075)
+    top_title = "가중치 동기화 및 스텝 지연 시간 (초)" if lang == "ko" else "Weight Sync & Total Step Latency (s)"
+    bot_title = "지속 학습 처리량 (tok/s)" if lang == "ko" else "Sustained GRPO Throughput (tok/s)"
+
+    fig, ax1, ax2, card_axes = _create_two_card_figure(
+        top_title,
+        bot_title,
+        ax_left=0.185,
+        ax_right=0.915,
+        top_pad_bot=0.082,
+        top_pad_top=0.118,
+        bot_pad_bot=0.082,
+        bot_pad_top=0.090,
+    )
 
     if lang == "ko":
-        ax1.set_title("스텝당 가중치 동기화 및 전체 지연 시간 (초)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("초 / 스텝 (낮을수록 우수)")
-        ax2.set_title("지속 학습 처리량 비교 (tok/s)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax2.set_ylabel("tok/s (높을수록 우수)")
+        ax1.set_ylabel("초 / 스텝", labelpad=8)
+        ax2.set_ylabel("tok/s", labelpad=8)
         cats = ["가중치 동기화", "스텝 전체"]
-        lbl_p, lbl_t = "ray-plasma-store", "tpu-sync (P2P)"
     else:
-        ax1.set_title("Per-Step Weight Sync & Total Step Latency (s)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("Seconds / Step (Lower is Better)")
-        ax2.set_title("Sustained GRPO Throughput (tok/s)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax2.set_ylabel("tok/s (Higher is Better)")
+        ax1.set_ylabel("Seconds", labelpad=8)
+        ax2.set_ylabel("tok/s", labelpad=8)
         cats = ["Weight Sync", "Total Step"]
-        lbl_p, lbl_t = "ray-plasma-store", "tpu-sync (P2P)"
+    lbl_p, lbl_t = "ray-plasma-store", "tpu-sync (P2P)"
 
     x = np.arange(2)
     w = 0.28
     vals_p = [pla_s["weight_sync_s"], pla_s["step_s"]]
     vals_t = [tpu_s["weight_sync_s"], tpu_s["step_s"]]
     ax1.set_xlim(-0.55, 1.55)
-    ax1.set_ylim(0, max(vals_p) * 1.42)
+    ax1.set_ylim(0, max(vals_p) * 1.25)
+    ax1.set_yticks([0, 5, 10, 15, 20, 25])
     _draw_rounded_bars(ax1, x - w / 2 - 0.02, vals_p, w, [SERIES_LIGHT, SERIES_LIGHT], [(f"{v:.2f}s", False) for v in vals_p])
     _draw_rounded_bars(ax1, x + w / 2 + 0.02, vals_t, w, [INK_DARK, INK_DARK], [(f"{v:.2f}s", True) for v in vals_t])
-    ax1.set_xticks(x, cats, fontsize=10.0, fontweight="semibold")
+    ax1.set_xticks(x, cats, fontsize=9.6, fontweight="semibold")
     ax1.legend(
         handles=[
             patches.Patch(facecolor=SERIES_LIGHT, edgecolor="none", label=lbl_p),
             patches.Patch(facecolor=INK_DARK, edgecolor="none", label=lbl_t),
         ],
         frameon=False,
-        loc="upper right",
+        loc="lower right",
+        bbox_to_anchor=(1.0, 1.04),
         ncol=2,
-        fontsize=8.6,
+        fontsize=8.2,
+        borderaxespad=0.0,
     )
     style_axes(ax1, "y")
 
     thr_vals = [pla_s["throughput_tok_s"], tpu_s["throughput_tok_s"]]
     x2 = np.arange(2)
     ax2.set_xlim(-0.6, 1.6)
-    ax2.set_ylim(0, max(thr_vals) * 1.25)
+    ax2.set_ylim(0, max(thr_vals) * 1.24)
+    ax2.set_yticks([0, 500, 1000, 1500])
     _draw_rounded_bars(
         ax2,
         x2,
         thr_vals,
-        0.44,
+        0.42,
         [SERIES_LIGHT, INK_DARK],
         [(f"{thr_vals[0]:,.0f}", False), (f"{thr_vals[1]:,.0f}", True)],
     )
-    ax2.set_xticks(x2, [lbl_p, lbl_t], fontsize=9.8, fontweight="semibold")
+    ax2.set_xticks(x2, [lbl_p, lbl_t], fontsize=9.5, fontweight="semibold")
     style_axes(ax2, "y")
 
-    save_round_square(fig, output)
+    save_round_square(fig, output, card_axes)
 
 
 def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
-    """Plot 8-chip Qwen3-4B benchmark scores (n=747) and flat tpu-sync scaling (2 vs 8 chips)."""
+    """Chart 6: 8-chip Qwen3-4B full benchmark GLEU (n=747) and flat tpu-sync scaling."""
     required = [
         eval_v3_dir / "qwen3_4b_base_nothink_jfleg_summary.json",
         eval_v3_dir / "qwen3_4b_heuristic_gated_jfleg_summary.json",
@@ -604,12 +771,19 @@ def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
         d = json.loads((eval_v3_dir / f"{sys_name}_{bench}_summary.json").read_text(encoding="utf-8"))
         return float(d["metrics"][key])
 
-    fig = plt.figure(figsize=(7.6, 7.6))
-    gs = fig.add_gridspec(2, 1, left=0.14, right=0.93, top=0.89, bottom=0.11, hspace=0.48)
-    ax1 = fig.add_subplot(gs[0])
-    ax2 = fig.add_subplot(gs[1])
-    _add_surface_backdrop(fig, ax1, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.055)
-    _add_surface_backdrop(fig, ax2, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.075)
+    top_title = "8칩 Qwen3-4B 전체 벤치마크 GLEU (n=747)" if lang == "ko" else "8-Chip Qwen3-4B Benchmark GLEU (n=747)"
+    bot_title = "모델 4배 확장 시 tpu-sync 동기화 시간 (초)" if lang == "ko" else "Flat tpu-sync Latency at 4x Scale (s/step)"
+
+    fig, ax1, ax2, card_axes = _create_two_card_figure(
+        top_title,
+        bot_title,
+        ax_left=0.165,
+        ax_right=0.918,
+        top_pad_bot=0.095,
+        top_pad_top=0.122,
+        bot_pad_bot=0.095,
+        bot_pad_top=0.092,
+    )
 
     benches = ["jfleg", "wi_locness", "coedit"]
     bench_labels = ["JFLEG\n(n=747)", "W&I+LOCNESS\n(n=747)", "CoEdIT\n(n=747)"]
@@ -617,30 +791,24 @@ def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
     rule_gleu = [_m("qwen3_4b_heuristic_gated", b, "gleu") for b in benches]
     judge_gleu = [_m("qwen3_4b_neural_hybrid", b, "gleu") for b in benches]
 
-    if lang == "ko":
-        ax1.set_title("8칩 Qwen3-4B 전체 벤치마크 GLEU (n=747)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("GLEU (높을수록 우수)")
-        ax2.set_title("2칩(1B) vs 8칩(4B) tpu-sync 가중치 동기화 시간 (초)", loc="left", fontsize=11.1, fontweight="bold", pad=12)
-        ax2.set_ylabel("초 / 스텝 (낮을수록 우수)")
-        lbl_base, lbl_rule, lbl_judge = "Base (no-think)", "Multi-Obj Rules", "Rules + Judges"
-        sync_cats = ["Gemma 3 1B\n2 x v6e-1 (2 GB)", "Qwen3-4B (Rules)\n2 x v6e-4 (8 GB)", "Qwen3-4B (Judges)\n2 x v6e-4 (8 GB)"]
-    else:
-        ax1.set_title("8-Chip Qwen3-4B Full Benchmark GLEU (n=747)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("GLEU (Higher is Better)")
-        ax2.set_title("Flat tpu-sync Latency Across 4x Model Scale (s/step)", loc="left", fontsize=11.1, fontweight="bold", pad=12)
-        ax2.set_ylabel("Seconds / Step (Lower is Better)")
-        lbl_base, lbl_rule, lbl_judge = "Base (no-think)", "Multi-Obj Rules", "Rules + Judges"
-        sync_cats = ["Gemma 3 1B\n2 x v6e-1 (2 GB)", "Qwen3-4B (Rules)\n2 x v6e-4 (8 GB)", "Qwen3-4B (Judges)\n2 x v6e-4 (8 GB)"]
+    ax1.set_ylabel("GLEU", labelpad=8)
+    ax2.set_ylabel("초 / 스텝" if lang == "ko" else "Seconds", labelpad=8)
+    lbl_base, lbl_rule, lbl_judge = "Base", "Rules", "Rules + Judges"
+    sync_cats = (
+        ["Gemma 3 1B\n2칩 (2 GB)", "Qwen3-4B Rules\n8칩 (8 GB)", "Qwen3-4B Judges\n8칩 (8 GB)"]
+        if lang == "ko"
+        else ["Gemma 3 1B\n2 chips (2 GB)", "Qwen3-4B Rules\n8 chips (8 GB)", "Qwen3-4B Judges\n8 chips (8 GB)"]
+    )
 
     x = np.arange(len(benches))
     w = 0.24
     ax1.set_xlim(-0.55, 2.55)
-    ax1.set_ylim(0, 78)
+    ax1.set_ylim(0, 74)
     ax1.set_yticks([0, 20, 40, 60])
     _draw_rounded_bars(ax1, x - w - 0.015, base_gleu, w * 0.92, [SERIES_LIGHT] * 3, [(f"{v:.1f}", False) for v in base_gleu], label_fontsize=7.8)
     _draw_rounded_bars(ax1, x, rule_gleu, w * 0.92, [SERIES_MID] * 3, [(f"{v:.1f}", False) for v in rule_gleu], label_fontsize=7.8)
     _draw_rounded_bars(ax1, x + w + 0.015, judge_gleu, w * 0.92, [INK_DARK] * 3, [(f"{v:.1f}", True) for v in judge_gleu], label_fontsize=8.0)
-    ax1.set_xticks(x, bench_labels, fontsize=9.2, fontweight="semibold")
+    ax1.set_xticks(x, bench_labels, fontsize=8.8, fontweight="semibold")
     ax1.legend(
         handles=[
             patches.Patch(facecolor=SERIES_LIGHT, edgecolor="none", label=lbl_base),
@@ -648,30 +816,33 @@ def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
             patches.Patch(facecolor=INK_DARK, edgecolor="none", label=lbl_judge),
         ],
         frameon=False,
-        loc="upper right",
+        loc="lower right",
+        bbox_to_anchor=(1.0, 1.04),
         ncol=3,
         fontsize=8.0,
+        columnspacing=1.1,
+        borderaxespad=0.0,
     )
     style_axes(ax1, "y")
 
     sync_vals = [1.67, 1.64, 1.66]
     x2 = np.arange(3)
     ax2.set_xlim(-0.55, 2.55)
-    ax2.set_ylim(0, 2.65)
-    ax2.set_yticks([0, 0.5, 1.0, 1.5, 2.0])
+    ax2.set_ylim(0, 2.35)
+    ax2.set_yticks([0.0, 0.5, 1.0, 1.5, 2.0])
     _draw_rounded_bars(
         ax2,
         x2,
         sync_vals,
-        0.44,
+        0.42,
         [SERIES_MID, "#374151", INK_DARK],
         [(f"{v:.2f}s", True) for v in sync_vals],
-        label_fontsize=9.2,
+        label_fontsize=8.8,
     )
-    ax2.set_xticks(x2, sync_cats, fontsize=8.8, fontweight="semibold")
+    ax2.set_xticks(x2, sync_cats, fontsize=8.5, fontweight="semibold")
     style_axes(ax2, "y")
 
-    save_round_square(fig, output)
+    save_round_square(fig, output, card_axes)
 
 
 def main() -> None:
@@ -691,7 +862,7 @@ def main() -> None:
     plot_torchtpu_profiling(data, args.output_dir / f"torchtpu-step-profiling{suffix}.png", args.lang)
     plot_weight_sync_comparison(data, args.output_dir / f"weight-sync-comparison{suffix}.png", args.lang)
     plot_multichip_scaling(args.output_dir / f"multichip-scaling{suffix}.png", args.lang, args.results_json.parent / "eval_v3")
-    print(f"Generated borderless round-square charts in {args.output_dir} (lang={args.lang})")
+    print(f"Generated verified borderless round-square charts in {args.output_dir} (lang={args.lang})")
 
 
 if __name__ == "__main__":
