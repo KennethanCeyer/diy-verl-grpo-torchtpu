@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.venv/
+venv/
+ENV/
+
+# Testing / tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Data, checkpoints, logs, and local artifacts
+data/generated/
+assets/fonts/
+*.parquet
+*.jsonl
+checkpoints/
+outputs/
+logs/
+*.log
+wandb/
+tensorboard/
+/tmp/
+
+# Secrets & OS
+.env
+.env.local
+.DS_Store
+*.swp
+*.swo

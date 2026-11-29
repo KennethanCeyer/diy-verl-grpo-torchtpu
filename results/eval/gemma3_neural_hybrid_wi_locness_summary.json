@@ -1,0 +1,23 @@
+{
+  "system_name": "gemma3_neural_hybrid",
+  "model_path": "~/models/gemma3-1b-neural-hybrid",
+  "benchmark": "wi_locness",
+  "elapsed_s": 1.4,
+  "metrics": {
+    "n_samples": 250,
+    "gleu": 41.71,
+    "edit_f05": 24.24,
+    "edit_precision": 23.74,
+    "edit_recall": 26.48,
+    "sari": 50.53,
+    "chrf_pp": 70.25,
+    "grammar_defects_per_100w": 0.11,
+    "fluency_score": 99.81,
+    "literal_retention_pct": 87.88,
+    "length_ratio": 0.923,
+    "slop_rate_pct": 1.6,
+    "format_compliance_pct": 92.0,
+    "cola_acceptability_pct": 85.43,
+    "e5_semantic_sim_pct": 93.12
+  }
+}

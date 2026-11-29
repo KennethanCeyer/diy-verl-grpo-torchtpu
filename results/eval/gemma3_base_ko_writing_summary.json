@@ -1,0 +1,21 @@
+{
+  "system_name": "gemma3_base",
+  "model_path": "~/models/gemma-3-1b-it",
+  "benchmark": "ko_writing",
+  "elapsed_s": 0.37,
+  "metrics": {
+    "n_samples": 6,
+    "gleu": 8.74,
+    "edit_f05": 13.51,
+    "edit_precision": 15.38,
+    "edit_recall": 9.09,
+    "sari": 48.88,
+    "chrf_pp": 63.14,
+    "grammar_defects_per_100w": 0.0,
+    "fluency_score": 94.67,
+    "literal_retention_pct": 100.0,
+    "length_ratio": 1.236,
+    "slop_rate_pct": 50.0,
+    "format_compliance_pct": 16.67
+  }
+}

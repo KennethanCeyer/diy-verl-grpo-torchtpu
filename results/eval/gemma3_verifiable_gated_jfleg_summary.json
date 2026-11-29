@@ -1,0 +1,23 @@
+{
+  "system_name": "gemma3_verifiable_gated",
+  "model_path": "~/models/gemma3-1b-verifiable-gated",
+  "benchmark": "jfleg",
+  "elapsed_s": 3.38,
+  "metrics": {
+    "n_samples": 250,
+    "gleu": 44.88,
+    "edit_f05": 39.16,
+    "edit_precision": 38.01,
+    "edit_recall": 44.59,
+    "sari": 53.96,
+    "chrf_pp": 79.78,
+    "grammar_defects_per_100w": 0.06,
+    "fluency_score": 98.89,
+    "literal_retention_pct": 66.67,
+    "length_ratio": 0.998,
+    "slop_rate_pct": 4.0,
+    "format_compliance_pct": 95.2,
+    "cola_acceptability_pct": 81.99,
+    "e5_semantic_sim_pct": 90.52
+  }
+}

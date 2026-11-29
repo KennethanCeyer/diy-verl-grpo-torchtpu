@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "diy-verl-grpo-torchtpu"
+version = "0.1.0"
+description = "Customizing VeRL GRPO on TorchTPU: Building an RL Environment for Grammatical and Writing Alignment"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Sungmin Han", email = "sniper45han@gmail.com" }
+]
+dependencies = [
+    "datasets>=2.20.0",
+    "pyarrow>=15.0.0",
+    "pandas>=2.2.0",
+    "sacrebleu>=2.4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+]
+linguistics = [
+    "language-tool-python>=2.8",
+    "spacy>=3.7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["rewards*", "data*", "eval*", "plugins*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501", "B905"]

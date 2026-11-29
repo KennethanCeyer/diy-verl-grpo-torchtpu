@@ -1,0 +1,23 @@
+{
+  "system_name": "gemma3_base",
+  "model_path": "~/models/gemma-3-1b-it",
+  "benchmark": "jfleg",
+  "elapsed_s": 2.53,
+  "metrics": {
+    "n_samples": 250,
+    "gleu": 17.41,
+    "edit_f05": 14.66,
+    "edit_precision": 13.76,
+    "edit_recall": 19.86,
+    "sari": 33.2,
+    "chrf_pp": 50.48,
+    "grammar_defects_per_100w": 0.18,
+    "fluency_score": 99.44,
+    "literal_retention_pct": 66.67,
+    "length_ratio": 0.955,
+    "slop_rate_pct": 2.4,
+    "format_compliance_pct": 1.6,
+    "cola_acceptability_pct": 89.61,
+    "e5_semantic_sim_pct": 84.16
+  }
+}

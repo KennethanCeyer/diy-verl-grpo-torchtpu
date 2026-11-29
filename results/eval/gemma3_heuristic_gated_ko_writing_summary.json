@@ -1,0 +1,21 @@
+{
+  "system_name": "gemma3_heuristic_gated",
+  "model_path": "~/models/gemma3-1b-heuristic-gated",
+  "benchmark": "ko_writing",
+  "elapsed_s": 0.38,
+  "metrics": {
+    "n_samples": 6,
+    "gleu": 5.09,
+    "edit_f05": 8.06,
+    "edit_precision": 10.0,
+    "edit_recall": 4.55,
+    "sari": 46.87,
+    "chrf_pp": 64.84,
+    "grammar_defects_per_100w": 0.0,
+    "fluency_score": 81.67,
+    "literal_retention_pct": 100.0,
+    "length_ratio": 1.408,
+    "slop_rate_pct": 66.67,
+    "format_compliance_pct": 0.0
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "system_name": "gemma3_grammar_only",
+  "model_path": "~/models/gemma3-1b-grammar-only",
+  "benchmark": "ko_writing",
+  "elapsed_s": 0.48,
+  "metrics": {
+    "n_samples": 6,
+    "gleu": 8.58,
+    "edit_f05": 11.11,
+    "edit_precision": 11.76,
+    "edit_recall": 9.09,
+    "sari": 46.46,
+    "chrf_pp": 55.38,
+    "grammar_defects_per_100w": 0.0,
+    "fluency_score": 88.17,
+    "literal_retention_pct": 100.0,
+    "length_ratio": 1.604,
+    "slop_rate_pct": 50.0,
+    "format_compliance_pct": 33.33
+  }
+}

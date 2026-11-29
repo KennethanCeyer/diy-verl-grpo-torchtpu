@@ -1,0 +1,23 @@
+{
+  "system_name": "gemma3_grammar_only",
+  "model_path": "~/models/gemma3-1b-grammar-only",
+  "benchmark": "coedit",
+  "elapsed_s": 2.02,
+  "metrics": {
+    "n_samples": 250,
+    "gleu": 13.04,
+    "edit_f05": 6.3,
+    "edit_precision": 6.7,
+    "edit_recall": 5.1,
+    "sari": 37.19,
+    "chrf_pp": 40.4,
+    "grammar_defects_per_100w": 0.38,
+    "fluency_score": 96.33,
+    "literal_retention_pct": 81.16,
+    "length_ratio": 0.841,
+    "slop_rate_pct": 12.8,
+    "format_compliance_pct": 86.8,
+    "cola_acceptability_pct": 87.69,
+    "e5_semantic_sim_pct": 83.82
+  }
+}

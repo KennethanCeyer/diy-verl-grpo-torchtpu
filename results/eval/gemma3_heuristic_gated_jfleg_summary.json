@@ -1,0 +1,23 @@
+{
+  "system_name": "gemma3_heuristic_gated",
+  "model_path": "~/models/gemma3-1b-heuristic-gated",
+  "benchmark": "jfleg",
+  "elapsed_s": 3.24,
+  "metrics": {
+    "n_samples": 250,
+    "gleu": 47.63,
+    "edit_f05": 43.64,
+    "edit_precision": 43.05,
+    "edit_recall": 46.2,
+    "sari": 55.78,
+    "chrf_pp": 82.45,
+    "grammar_defects_per_100w": 0.04,
+    "fluency_score": 99.95,
+    "literal_retention_pct": 66.67,
+    "length_ratio": 0.965,
+    "slop_rate_pct": 0.4,
+    "format_compliance_pct": 97.6,
+    "cola_acceptability_pct": 80.14,
+    "e5_semantic_sim_pct": 91.31
+  }
+}
