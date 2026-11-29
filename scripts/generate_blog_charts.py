@@ -317,17 +317,47 @@ def _draw_rounded_hbars(
         ax.add_patch(box)
 
 
+def _moving_average(values: list[float], window: int = 5) -> np.ndarray:
+    """Compute a centered-to-trailing causal moving average for readable trend lines."""
+    arr = np.asarray(values, dtype=float)
+    if len(arr) < 2 or window <= 1:
+        return arr
+    out = np.empty_like(arr)
+    for i in range(len(arr)):
+        start = max(0, i - window + 1)
+        out[i] = float(np.mean(arr[start : i + 1]))
+    return out
+
+
+def _slice_steps(run: dict[str, Any], max_step: int) -> tuple[list[int], list[float], list[float]]:
+    steps, rewards, kls = [], [], []
+    for s, r, k in zip(run["steps"], run["total_reward"], run["kl"]):
+        if s <= max_step:
+            steps.append(int(s))
+            rewards.append(float(r))
+            kls.append(float(k))
+    return steps, rewards, kls
+
+
 def plot_training_dynamics(data: dict[str, Any], output: Path, lang: str) -> None:
-    """Chart 1: GRPO training reward & KL divergence trajectories across all runs."""
-    top_title = "GRPO 스텝별 학습 보상" if lang == "ko" else "GRPO Training Reward"
-    bot_title = "정책 KL 발산 (vs. Reference)" if lang == "ko" else "Policy KL Divergence"
+    """Chart 1: Apples-to-apples 60-step GRPO reward & KL curves with distinct colors."""
+    top_title = (
+        "GRPO 스텝별 학습 보상 (1~60스텝, 5스텝 이동평균)"
+        if lang == "ko"
+        else "GRPO Training Reward (Steps 1-60, 5-Step Avg)"
+    )
+    bot_title = (
+        "기준 모델 대비 KL 발산 (1~60스텝, 5스텝 이동평균)"
+        if lang == "ko"
+        else "Policy KL Divergence (Steps 1-60, 5-Step Avg)"
+    )
     fig, ax_top, ax_bot, card_axes = _create_two_card_figure(
         top_title,
         bot_title,
         ax_left=0.175,
         ax_right=0.915,
-        top_pad_bot=0.070,
-        top_pad_top=0.125,
+        top_pad_bot=0.072,
+        top_pad_top=0.128,
         bot_pad_bot=0.098,
         bot_pad_top=0.092,
     )
@@ -337,58 +367,66 @@ def plot_training_dynamics(data: dict[str, Any], output: Path, lang: str) -> Non
     go = data["training"]["grammar_only"]
     nh = data["training"].get("neural_hybrid")
 
+    # Fair apples-to-apples horizon across all policies
+    max_step = min(
+        max(vg["steps"]),
+        max(hg["steps"]),
+        max(go["steps"]),
+        max(nh["steps"]) if nh is not None else 60,
+    )
+
     ax_top.set_ylabel("보상" if lang == "ko" else "Reward", labelpad=8)
     ax_bot.set_xlabel("GRPO 스텝" if lang == "ko" else "GRPO Step", labelpad=6)
     ax_bot.set_ylabel("KL", labelpad=8)
 
+    # Distinct, high-contrast colorblind-safe palette + line styles so every curve stands apart
+    series_specs: list[tuple[dict[str, Any], str, str, str, float]] = []
     if nh is not None:
-        ax_top.plot(nh["steps"], nh["total_reward"], color=INK_DARK, linewidth=2.3, label="Rules + Judges")
-        ax_top.plot(hg["steps"], hg["total_reward"], color="#4B5563", linewidth=1.9, linestyle="-", label="Multi-Obj")
-        ax_top.plot(vg["steps"], vg["total_reward"], color=SERIES_MID, linewidth=1.8, linestyle="--", label="Verifiable")
-        ax_top.plot(go["steps"], go["total_reward"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-", label="Grammar-Only")
-    else:
-        ax_top.plot(hg["steps"], hg["total_reward"], color=INK_DARK, linewidth=2.3, label="Multi-Obj")
-        ax_top.plot(vg["steps"], vg["total_reward"], color=SERIES_MID, linewidth=1.9, linestyle="--", label="Verifiable")
-        ax_top.plot(go["steps"], go["total_reward"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-", label="Grammar-Only")
+        series_specs.append((nh, "Rules + Judges", "#111827", "-", 2.3))
+    series_specs.extend(
+        [
+            (hg, "Multi-Obj Rules", "#2563EB", "-", 2.1),
+            (vg, "Edit Rules", "#D97706", "--", 2.0),
+            (go, "Grammar-Only", "#DC2626", ":", 2.1),
+        ]
+    )
 
-    ax_top.set_xlim(-2, 102)
-    ax_top.set_xticks([0, 20, 40, 60, 80, 100])
-    ax_top.set_ylim(0.0, 1.05)
+    max_kl = 0.0
+    for run, label, color, ls, lw in series_specs:
+        steps, rewards, kls = _slice_steps(run, max_step)
+        rew_ma = _moving_average(rewards, window=5)
+        kl_ma = _moving_average(kls, window=5)
+        max_kl = max(max_kl, max(kl_ma))
+
+        # Subtle raw trace underneath + crisp 5-step moving average on top
+        ax_top.plot(steps, rewards, color=color, linewidth=0.85, alpha=0.18, zorder=2)
+        ax_top.plot(steps, rew_ma, color=color, linewidth=lw, linestyle=ls, label=label, zorder=4)
+
+        ax_bot.plot(steps, kls, color=color, linewidth=0.85, alpha=0.18, zorder=2)
+        ax_bot.plot(steps, kl_ma, color=color, linewidth=lw, linestyle=ls, zorder=4)
+
+    xticks = [0, 15, 30, 45, 60] if max_step <= 65 else [0, 20, 40, 60]
+    ax_top.set_xlim(0, max_step + 1)
+    ax_top.set_xticks(xticks)
+    ax_top.set_ylim(0.0, 1.06)
     ax_top.set_yticks([0.0, 0.25, 0.50, 0.75, 1.0])
-    # Single clean legend row strictly ABOVE plot area — zero curve collision
     ax_top.legend(
         frameon=False,
         loc="lower left",
-        bbox_to_anchor=(-0.02, 1.04),
-        ncol=4 if nh else 3,
-        fontsize=7.3,
-        columnspacing=0.95,
-        handlelength=1.6,
+        bbox_to_anchor=(-0.03, 1.04),
+        ncol=len(series_specs),
+        fontsize=7.2,
+        columnspacing=0.85,
+        handlelength=1.7,
         handletextpad=0.45,
         borderaxespad=0.0,
     )
     style_axes(ax_top, "y")
 
-    if nh is not None:
-        ax_bot.plot(nh["steps"], nh["kl"], color=INK_DARK, linewidth=2.2)
-        ax_bot.plot(hg["steps"], hg["kl"], color="#4B5563", linewidth=1.8, linestyle="-")
-        ax_bot.plot(vg["steps"], vg["kl"], color=SERIES_MID, linewidth=1.8, linestyle="--")
-        ax_bot.plot(go["steps"], go["kl"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-")
-    else:
-        ax_bot.plot(hg["steps"], hg["kl"], color=INK_DARK, linewidth=2.2)
-        ax_bot.plot(vg["steps"], vg["kl"], color=SERIES_MID, linewidth=1.9, linestyle="--")
-        ax_bot.plot(go["steps"], go["kl"], color=SERIES_LIGHT, linewidth=1.8, linestyle="-")
-
-    max_kl = max(
-        max(vg["kl"]),
-        max(hg["kl"]),
-        max(go["kl"]),
-        max(nh["kl"]) if nh else 0.0,
-    )
-    ax_bot.set_xlim(-2, 102)
-    ax_bot.set_xticks([0, 20, 40, 60, 80, 100])
-    ax_bot.set_ylim(0.0, max(0.80, round(max_kl * 1.15, 2)))
-    ax_bot.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8])
+    ax_bot.set_xlim(0, max_step + 1)
+    ax_bot.set_xticks(xticks)
+    ax_bot.set_ylim(0.0, max(0.75, round(max_kl * 1.20, 2)))
+    ax_bot.set_yticks([0.0, 0.2, 0.4, 0.6])
     style_axes(ax_bot, "y")
 
     save_round_square(fig, output, card_axes)
@@ -412,7 +450,7 @@ def plot_canonical_benchmark(data: dict[str, Any], output: Path, lang: str) -> N
     ev_j = data["evaluation"]["jfleg"]
     ev_w = data["evaluation"].get("wi_locness", data["evaluation"]["coedit"])
     systems = ["base", "grammar_only", "verifiable_gated", "heuristic_gated"]
-    sys_labels = ["Base", "Grammar\nOnly", "Verifiable\nGated", "Multi-Obj\n(Rule)"]
+    sys_labels = ["Base", "Grammar\nOnly", "Edit\nRules", "Multi-Obj\nRules"]
     if "neural_hybrid" in ev_j:
         systems.append("neural_hybrid")
         sys_labels.append("Rules +\nJudges")
@@ -488,7 +526,7 @@ def plot_reward_hacking_tradeoff(data: dict[str, Any], output: Path, lang: str) 
     ev_w = data["evaluation"].get("wi_locness", ev_j)
     ev_c = data["evaluation"]["coedit"]
     systems = ["base", "grammar_only", "verifiable_gated", "heuristic_gated"]
-    sys_labels = ["Base", "Grammar\nOnly", "Verifiable\nGated", "Multi-Obj\n(Rule)"]
+    sys_labels = ["Base", "Grammar\nOnly", "Edit\nRules", "Multi-Obj\nRules"]
     if "neural_hybrid" in ev_j:
         systems.append("neural_hybrid")
         sys_labels.append("Rules +\nJudges")

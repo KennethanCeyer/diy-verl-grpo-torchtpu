@@ -178,7 +178,7 @@ def plot_architecture(output: Path, lang: str) -> None:
     bars = [
         ("RoBERTa-CoLA", 0.30, INK_DARK),
         ("Multilingual-E5", 0.30, "#374151"),
-        ("Edit-F0.5 + Gates", 0.40, SERIES_MID),
+        ("Edit-F0.5 + Rules", 0.40, SERIES_MID),
     ]
     for i, (lbl, frac, col) in enumerate(bars):
         by = 0.592 - i * 0.064
@@ -288,20 +288,20 @@ def plot_reward_pipeline(output: Path, lang: str) -> None:
     _rbox(ax, 0.05, 0.195, 0.425, 0.130, fill=BG_SURFACE_ALT, rounding=0.030)
     _rbox(ax, 0.525, 0.195, 0.425, 0.130, fill=BG_SURFACE_ALT, rounding=0.030)
     if lang == "en":
-        ax.text(0.2625, 0.296, "SAFETY GATE 1", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
+        ax.text(0.2625, 0.296, "SAFEGUARD 1", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
         ax.text(0.2625, 0.254, "Fact / Meaning Loss", fontsize=9.8, fontweight="bold", color=INK_DARK, ha="center", va="center")
         ax.text(0.2625, 0.218, "Cap score", fontsize=8.4, color=INK_MID, ha="center", va="center")
 
-        ax.text(0.7375, 0.296, "SAFETY GATE 2", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
+        ax.text(0.7375, 0.296, "SAFEGUARD 2", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
         ax.text(0.7375, 0.254, "Lazy Copy-Paste", fontsize=9.8, fontweight="bold", color=INK_DARK, ha="center", va="center")
         ax.text(0.7375, 0.218, "0.45x penalty", fontsize=8.4, color=INK_MID, ha="center", va="center")
         final_lbl = "GRPO Scalar Reward (0.0 - 1.0)"
     else:
-        ax.text(0.2625, 0.296, "안전 장치 1", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
+        ax.text(0.2625, 0.296, "차단 조건 1", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
         ax.text(0.2625, 0.254, "사실 및 의미 훼손", fontsize=9.8, fontweight="bold", color=INK_DARK, ha="center", va="center")
         ax.text(0.2625, 0.218, "점수 상한 제한", fontsize=8.4, color=INK_MID, ha="center", va="center")
 
-        ax.text(0.7375, 0.296, "안전 장치 2", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
+        ax.text(0.7375, 0.296, "차단 조건 2", fontsize=7.8, fontweight="bold", color=INK_MUTED, ha="center", va="top")
         ax.text(0.7375, 0.254, "원문 그대로 복사", fontsize=9.8, fontweight="bold", color=INK_DARK, ha="center", va="center")
         ax.text(0.7375, 0.218, "0.45배 감점", fontsize=8.4, color=INK_MID, ha="center", va="center")
         final_lbl = "최종 GRPO 보상 (0.0 - 1.0)"
