@@ -61,6 +61,10 @@ REQUIRED_BLOG_IMAGES = (
     "torchtpu-step-profiling-en.png",
     "weight-sync-comparison-ko.png",
     "weight-sync-comparison-en.png",
+    "multichip-scaling-ko.png",
+    "multichip-scaling-en.png",
+    "long-horizon-8b-ko.png",
+    "long-horizon-8b-en.png",
     "official-tpu-v6e-host.png",
 )
 
@@ -328,7 +332,7 @@ def run_blog_gates(blog_dir: Path) -> list[GateCheck]:
             and code_block_count >= 4
             and figure_count >= 8
             and table_count >= 6
-            and 14000 <= len(text) <= 46000
+            and 14000 <= len(text) <= 52000
         )
         checks.append(
             GateCheck(

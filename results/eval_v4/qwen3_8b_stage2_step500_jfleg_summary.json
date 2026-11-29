@@ -1,0 +1,23 @@
+{
+  "system_name": "qwen3_8b_stage2_step500",
+  "model_path": "/dev/shm/models/qwen3-8b-stage2-step500",
+  "benchmark": "jfleg",
+  "elapsed_s": 14.54,
+  "metrics": {
+    "n_samples": 747,
+    "gleu": 60.8,
+    "edit_f05": 60.43,
+    "edit_precision": 60.03,
+    "edit_recall": 62.08,
+    "sari": 64.87,
+    "chrf_pp": 91.53,
+    "grammar_defects_per_100w": 0.03,
+    "fluency_score": 99.84,
+    "literal_retention_pct": 80.95,
+    "length_ratio": 1.001,
+    "slop_rate_pct": 1.07,
+    "format_compliance_pct": 100.0,
+    "cola_acceptability_pct": 88.44,
+    "e5_semantic_sim_pct": 92.69
+  }
+}

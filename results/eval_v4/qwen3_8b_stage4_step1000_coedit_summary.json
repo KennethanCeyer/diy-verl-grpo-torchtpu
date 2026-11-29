@@ -1,0 +1,23 @@
+{
+  "system_name": "qwen3_8b_stage4_step1000",
+  "model_path": "/dev/shm/models/qwen3-8b-stage4-step1000",
+  "benchmark": "coedit",
+  "elapsed_s": 16.03,
+  "metrics": {
+    "n_samples": 747,
+    "gleu": 54.14,
+    "edit_f05": 31.88,
+    "edit_precision": 31.73,
+    "edit_recall": 32.49,
+    "sari": 57.47,
+    "chrf_pp": 72.54,
+    "grammar_defects_per_100w": 0.5,
+    "fluency_score": 97.72,
+    "literal_retention_pct": 88.99,
+    "length_ratio": 1.378,
+    "slop_rate_pct": 7.9,
+    "format_compliance_pct": 89.16,
+    "cola_acceptability_pct": 82.86,
+    "e5_semantic_sim_pct": 92.99
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "system_name": "qwen3_8b_base_nothink",
+  "model_path": "~/models/Qwen3-8B",
+  "benchmark": "jfleg",
+  "elapsed_s": 4.09,
+  "metrics": {
+    "n_samples": 747,
+    "gleu": 54.08,
+    "edit_f05": 47.54,
+    "edit_precision": 45.98,
+    "edit_recall": 55.02,
+    "sari": 58.81,
+    "chrf_pp": 84.31,
+    "grammar_defects_per_100w": 0.12,
+    "fluency_score": 99.9,
+    "literal_retention_pct": 57.14,
+    "length_ratio": 0.969,
+    "slop_rate_pct": 0.94,
+    "format_compliance_pct": 91.43,
+    "cola_acceptability_pct": 87.84,
+    "e5_semantic_sim_pct": 92.02
+  }
+}

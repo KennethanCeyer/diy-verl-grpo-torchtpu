@@ -810,7 +810,7 @@ def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
         return float(d["metrics"][key])
 
     top_title = "8칩 Qwen3-4B 전체 벤치마크 GLEU (n=747)" if lang == "ko" else "8-Chip Qwen3-4B Benchmark GLEU (n=747)"
-    bot_title = "모델 4배 확장 시 tpu-sync 동기화 시간 (초)" if lang == "ko" else "Flat tpu-sync Latency at 4x Scale (s/step)"
+    bot_title = "모델 8배 확장 시 tpu-sync 동기화 시간 (초)" if lang == "ko" else "tpu-sync Latency Across 8x Model Scale (s)"
 
     fig, ax1, ax2, card_axes = _create_two_card_figure(
         top_title,
@@ -833,9 +833,9 @@ def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
     ax2.set_ylabel("초 / 스텝" if lang == "ko" else "Seconds", labelpad=8)
     lbl_base, lbl_rule, lbl_judge = "Base", "Rules", "Rules + Judges"
     sync_cats = (
-        ["Gemma 3 1B\n2칩 (2 GB)", "Qwen3-4B Rules\n8칩 (8 GB)", "Qwen3-4B Judges\n8칩 (8 GB)"]
+        ["Gemma 3 1B\n2칩 (2 GB)", "Qwen3-4B\n8칩 (8 GB)", "Qwen3-8B\n16칩 (16 GB)"]
         if lang == "ko"
-        else ["Gemma 3 1B\n2 chips (2 GB)", "Qwen3-4B Rules\n8 chips (8 GB)", "Qwen3-4B Judges\n8 chips (8 GB)"]
+        else ["Gemma 3 1B\n2 chips (2 GB)", "Qwen3-4B\n8 chips (8 GB)", "Qwen3-8B\n16 chips (16 GB)"]
     )
 
     x = np.arange(len(benches))
@@ -863,11 +863,11 @@ def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
     )
     style_axes(ax1, "y")
 
-    sync_vals = [1.67, 1.64, 1.66]
+    sync_vals = [1.67, 1.66, 2.13]
     x2 = np.arange(3)
     ax2.set_xlim(-0.55, 2.55)
-    ax2.set_ylim(0, 2.35)
-    ax2.set_yticks([0.0, 0.5, 1.0, 1.5, 2.0])
+    ax2.set_ylim(0, 2.85)
+    ax2.set_yticks([0.0, 0.5, 1.0, 1.5, 2.0, 2.5])
     _draw_rounded_bars(
         ax2,
         x2,
@@ -878,6 +878,105 @@ def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
         label_fontsize=8.8,
     )
     ax2.set_xticks(x2, sync_cats, fontsize=8.5, fontweight="semibold")
+    style_axes(ax2, "y")
+
+    save_round_square(fig, output, card_axes)
+
+
+def plot_long_horizon_8b(output: Path, lang: str, eval_v4_dir: Path) -> None:
+    """Chart 7: 16-chip Qwen3-8B 0->1,000 step progression on EN (n=747) and KO (n=20)."""
+    stages = [
+        ("0", "qwen3_8b_base_nothink"),
+        ("250", "qwen3_8b_stage1_step250"),
+        ("500", "qwen3_8b_stage2_step500"),
+        ("750", "qwen3_8b_stage3_step750"),
+        ("1000", "qwen3_8b_stage4_step1000"),
+    ]
+    if not all((eval_v4_dir / f"{s}_jfleg_summary.json").is_file() for _, s in stages):
+        return
+
+    def _m(sys_name: str, bench: str, key: str) -> float:
+        d = json.loads((eval_v4_dir / f"{sys_name}_{bench}_summary.json").read_text(encoding="utf-8"))
+        return float(d["metrics"][key])
+
+    top_title = (
+        "16칩 Qwen3-8B 장기 학습 GLEU 추이 (n=747)"
+        if lang == "ko"
+        else "16-Chip Qwen3-8B Long-Horizon GLEU (n=747)"
+    )
+    bot_title = (
+        "한국어 미공개 평가셋(n=20) 단계별 변화"
+        if lang == "ko"
+        else "Held-Out Korean Set (n=20) Across Steps"
+    )
+    fig, ax1, ax2, card_axes = _create_two_card_figure(
+        top_title,
+        bot_title,
+        ax_left=0.165,
+        ax_right=0.918,
+        top_pad_bot=0.095,
+        top_pad_top=0.125,
+        bot_pad_bot=0.095,
+        bot_pad_top=0.118,
+    )
+
+    step_nums = [0, 250, 500, 750, 1000]
+    wi_vals = [_m(s, "wi_locness", "gleu") for _, s in stages]
+    jf_vals = [_m(s, "jfleg", "gleu") for _, s in stages]
+    co_vals = [_m(s, "coedit", "gleu") for _, s in stages]
+
+    ax1.set_ylabel("GLEU", labelpad=8)
+    ax1.set_xlabel("누적 GRPO 스텝" if lang == "ko" else "Cumulative GRPO Steps", labelpad=5)
+    ax1.plot(step_nums, wi_vals, color="#111827", linewidth=2.3, marker="o", markersize=5.5, label="W&I+LOCNESS", zorder=4)
+    ax1.plot(step_nums, jf_vals, color="#2563EB", linewidth=2.2, marker="s", markersize=5.0, label="JFLEG", zorder=4)
+    ax1.plot(step_nums, co_vals, color="#D97706", linewidth=2.1, linestyle="--", marker="^", markersize=5.2, label="CoEdIT", zorder=4)
+    ax1.set_xlim(-50, 1060)
+    ax1.set_xticks(step_nums)
+    ax1.set_ylim(45, 70)
+    ax1.set_yticks([45, 50, 55, 60, 65, 70])
+    ax1.legend(
+        frameon=False,
+        loc="lower right",
+        bbox_to_anchor=(1.0, 1.04),
+        ncol=3,
+        fontsize=7.9,
+        columnspacing=1.0,
+        handlelength=1.8,
+        borderaxespad=0.0,
+    )
+    style_axes(ax1, "y")
+
+    # Bottom panel: Korean GLEU & Edit-F0.5 grouped bars across 0->1000 steps
+    ko_gleu = [_m(s, "ko_writing", "gleu") for _, s in stages]
+    ko_f05 = [_m(s, "ko_writing", "edit_f05") for _, s in stages]
+    x = np.arange(len(stages))
+    w = 0.34
+    step_labels = ["Base\n(0)", "Step\n250", "Step\n500", "Step\n750", "Step\n1000"]
+    ax2.set_ylabel("점수" if lang == "ko" else "Score", labelpad=8)
+    ax2.set_xlim(-0.55, len(stages) - 0.45)
+    ax2.set_ylim(0, 31)
+    ax2.set_yticks([0, 10, 20, 30])
+    g_cols = [SERIES_LIGHT if i == 0 else (INK_DARK if i == 3 else "#4B5563") for i in range(len(stages))]
+    f_cols = [SERIES_FAINT if i == 0 else (SERIES_MID if i == 3 else SERIES_LIGHT) for i in range(len(stages))]
+    _draw_rounded_bars(
+        ax2, x - w / 2 - 0.015, ko_gleu, w * 0.90, g_cols, [(f"{v:.1f}", i == 3) for i, v in enumerate(ko_gleu)], label_fontsize=7.5
+    )
+    _draw_rounded_bars(
+        ax2, x + w / 2 + 0.015, ko_f05, w * 0.90, f_cols, [(f"{v:.1f}", i == 3) for i, v in enumerate(ko_f05)], label_fontsize=7.5
+    )
+    ax2.set_xticks(x, step_labels, fontsize=8.4)
+    ax2.legend(
+        handles=[
+            patches.Patch(facecolor=INK_DARK, edgecolor="none", label="GLEU-4"),
+            patches.Patch(facecolor=SERIES_MID, edgecolor="none", label="Edit-Span F0.5"),
+        ],
+        frameon=False,
+        loc="lower right",
+        bbox_to_anchor=(1.0, 1.04),
+        ncol=2,
+        fontsize=8.0,
+        borderaxespad=0.0,
+    )
     style_axes(ax2, "y")
 
     save_round_square(fig, output, card_axes)
@@ -900,6 +999,7 @@ def main() -> None:
     plot_torchtpu_profiling(data, args.output_dir / f"torchtpu-step-profiling{suffix}.png", args.lang)
     plot_weight_sync_comparison(data, args.output_dir / f"weight-sync-comparison{suffix}.png", args.lang)
     plot_multichip_scaling(args.output_dir / f"multichip-scaling{suffix}.png", args.lang, args.results_json.parent / "eval_v3")
+    plot_long_horizon_8b(args.output_dir / f"long-horizon-8b{suffix}.png", args.lang, args.results_json.parent / "eval_v4")
     print(f"Generated verified borderless round-square charts in {args.output_dir} (lang={args.lang})")
 
 

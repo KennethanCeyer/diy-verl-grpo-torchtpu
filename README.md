@@ -44,14 +44,26 @@ Scaled to `SimpleFSDP (DP=4)` trainer + `vLLM-TorchTPU (TP=4)` rollout over 8 TP
 
 At 4B scale, **Rules + Neural Judges** wins GLEU across all four benchmarks (`p = 0.001` vs. `Base no-think` across JFLEG, W&I+LOCNESS, and CoEdIT; `p = 0.001` vs. pure rules on W&I+LOCNESS and CoEdIT) while cutting Korean slop from `40.0%` down to `15.0%`.
 
+### 16-Chip Long-Horizon Scaling: Qwen3-8B Bilingual (`2 x v6e-8`, 1,000 steps / 512,000 trajectories)
+
+Scaled to `SimpleFSDP (DP=8)` trainer + `vLLM-TorchTPU (TP=8)` rollout across 16 TPU v6e chips (512 GiB HBM), trained for **1,000 cumulative steps (`512,000` trajectories)** on a 32,083-prompt EN+KO curriculum, and evaluated on all **2,261 sentences** every 250 steps:
+
+| Stage (Cumulative Trajectories) | JFLEG GLEU / F0.5 (`747`) | W&I GLEU / F0.5 / CoLA (`747`) | CoEdIT GLEU / F0.5 / CoLA (`747`) | Korean GLEU / F0.5 / Slop (`20`) |
+| :--- | :---: | :---: | :---: | :---: |
+| Base (`no-think`, step 0) | 54.08 / 47.54 | 51.05 / 27.44 / 90.7% | 49.93 / 26.00 / 82.7% | 20.85 / 10.73 / 30.0% |
+| Stage 1 (step 250, 128K) | 59.57 / 58.82 | 63.16 / 42.88 / 90.8% | 54.13 / 30.98 / 82.5% | 20.16 / 14.52 / 35.0% |
+| Stage 2 (step 500, 256K) | **60.80** / 60.43 | 63.94 / 44.59 / 91.3% | 54.23 / 31.37 / 83.0% | 23.95 / 21.74 / 20.0% |
+| **Stage 3 (step 750, 384K)** | 60.30 / **60.51** | 64.71 / **45.97** / 91.3% | **54.44** / **32.35** / **83.7%** | **24.53** / **21.83** / **15.0%** |
+| Stage 4 (step 1,000, 512K) | 59.98 / 59.41 | **64.73** / 45.26 / **91.6%** | 54.14 / 31.88 / 82.9% | 23.83 / 18.37 / 20.0% |
+
 ### TorchTPU 0.2.0 Systems & Multi-Chip Scaling
 
-| Metric (Steady-State Median) | 1B `ray-plasma-store` (`2 x v6e-1`) | 1B `tpu-sync` (`2 x v6e-1`) | 4B `tpu-sync` Rules (`2 x v6e-4`) | 4B `tpu-sync` Judges (`2 x v6e-4`) |
+| Metric (Steady-State Median) | 1B `ray-plasma-store` (`2 x v6e-1`) | 1B `tpu-sync` (`2 x v6e-1`) | 4B `tpu-sync` (`2 x v6e-4`) | 8B `tpu-sync` (`2 x v6e-8`) |
 | :--- | :---: | :---: | :---: | :---: |
-| Weight Sync / Step | 18.89 s | 1.67 s (`11.3x` faster) | **1.64 s** (4x larger model) | **1.66 s** (flat across 4x scale) |
-| Total Step Time | 20.81 s | 3.47 s (`6.0x` faster) | 15.09 s (`32 x 8` batch) | 15.11 s (`+0.02 s` CPU judge) |
-| Peak HBM (Trainer / Rollout) | 26.63 / 22.05 GiB | 26.79 / 22.45 GiB | 27.54 / 21.85 GiB | 27.54 / 21.85 GiB |
-| Trainer-Rollout `ppl_ratio` | 1.0045 | 1.0052 | 1.0011 | 1.0011 |
+| Weight Sync / Step | 18.89 s (2 GB) | 1.67 s (`11.3x` faster) | **1.66 s** (8 GB, flat at 4x) | **2.13 s** (16 GB, 8->8 chips) |
+| Total Step Time | 20.81 s | 3.47 s (`6.0x` faster) | 15.11 s (`32 x 8` batch) | 34.23 s (`64 x 8` = 512/step) |
+| Peak HBM (Trainer / Rollout) | 26.63 / 22.05 GiB | 26.79 / 22.45 GiB | 27.54 / 21.85 GiB | 30.22 / 21.51 GiB |
+| Trainer-Rollout `ppl_ratio` | 1.0045 | 1.0052 | 1.0011 | 1.0014 |
 
 ---
 
