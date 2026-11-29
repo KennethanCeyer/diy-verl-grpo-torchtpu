@@ -243,7 +243,7 @@ def plot_training_dynamics(data: dict[str, Any], output: Path, lang: str) -> Non
         ax_bot.set_ylabel("KL")
 
     if nh is not None:
-        ax_top.plot(nh["steps"], nh["total_reward"], color=INK_DARK, linewidth=2.4, label="Neural-Hybrid (100 steps)")
+        ax_top.plot(nh["steps"], nh["total_reward"], color=INK_DARK, linewidth=2.4, label="Rules + Judges (100 steps)")
         ax_top.plot(hg["steps"], hg["total_reward"], color="#4B5563", linewidth=1.9, linestyle="-", label="Multi-Obj Gated (60 steps)")
         ax_top.plot(vg["steps"], vg["total_reward"], color=SERIES_MID, linewidth=1.8, linestyle="--", label="Verifiable Gated (60 steps)")
         ax_top.plot(go["steps"], go["total_reward"], color=SERIES_LIGHT, linewidth=1.7, linestyle="-", label="Grammar-Only (60 steps)")
@@ -256,7 +256,7 @@ def plot_training_dynamics(data: dict[str, Any], output: Path, lang: str) -> Non
     style_axes(ax_top, "y")
 
     if nh is not None:
-        ax_bot.plot(nh["steps"], nh["kl"], color=INK_DARK, linewidth=2.2, label="Neural-Hybrid")
+        ax_bot.plot(nh["steps"], nh["kl"], color=INK_DARK, linewidth=2.2, label="Rules + Judges")
         ax_bot.plot(hg["steps"], hg["kl"], color="#4B5563", linewidth=1.8, linestyle="-", label="Multi-Obj Gated")
         ax_bot.plot(vg["steps"], vg["kl"], color=SERIES_MID, linewidth=1.8, linestyle="--", label="Verifiable Gated")
         ax_bot.plot(go["steps"], go["kl"], color=SERIES_LIGHT, linewidth=1.7, linestyle="-", label="Grammar-Only")
@@ -286,7 +286,7 @@ def plot_canonical_benchmark(data: dict[str, Any], output: Path, lang: str) -> N
     sys_labels = ["Base", "Grammar\nOnly", "Verifiable\nGated", "Multi-Obj\n(Rule)"]
     if "neural_hybrid" in ev_j:
         systems.append("neural_hybrid")
-        sys_labels.append("Neural\nHybrid")
+        sys_labels.append("Rules +\nJudges")
 
     x = np.arange(len(systems))
     w = 0.34
@@ -350,20 +350,20 @@ def plot_reward_hacking_tradeoff(data: dict[str, Any], output: Path, lang: str) 
     sys_labels = ["Base", "Grammar\nOnly", "Verifiable\nGated", "Multi-Obj\n(Rule)"]
     if "neural_hybrid" in ev_j:
         systems.append("neural_hybrid")
-        sys_labels.append("Neural\nHybrid")
+        sys_labels.append("Rules +\nJudges")
 
     x = np.arange(len(systems))
     w = 0.34
 
     if lang == "ko":
-        ax1.set_title("뉴럴 문법 수용성 RoBERTa-CoLA (%)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
-        ax1.set_ylabel("수용성 (%)")
-        ax2.set_title("뉴럴 의미 보존도 Multilingual-E5 (%)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
+        ax1.set_title("문법 수용률 RoBERTa-CoLA (%)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
+        ax1.set_ylabel("수용률 (%)")
+        ax2.set_title("의미 유사도 Multilingual-E5 (%)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
         ax2.set_ylabel("의미 유사도 (%)")
     else:
-        ax1.set_title("Neural Syntactic Acceptability RoBERTa-CoLA (%)", loc="left", fontsize=11.2, fontweight="bold", pad=12)
+        ax1.set_title("Grammatical Acceptability RoBERTa-CoLA (%)", loc="left", fontsize=11.2, fontweight="bold", pad=12)
         ax1.set_ylabel("CoLA (%)")
-        ax2.set_title("Neural Semantic Fidelity Multilingual-E5 (%)", loc="left", fontsize=11.2, fontweight="bold", pad=12)
+        ax2.set_title("Semantic Similarity Multilingual-E5 (%)", loc="left", fontsize=11.2, fontweight="bold", pad=12)
         ax2.set_ylabel("E5 Sim (%)")
 
     cola_w = [ev_w[s].get("cola_acceptability_pct", 0.0) for s in systems]
@@ -590,6 +590,90 @@ def plot_weight_sync_comparison(data: dict[str, Any], output: Path, lang: str) -
     save_round_square(fig, output)
 
 
+def plot_multichip_scaling(output: Path, lang: str, eval_v3_dir: Path) -> None:
+    """Plot 8-chip Qwen3-4B benchmark scores (n=747) and flat tpu-sync scaling (2 vs 8 chips)."""
+    required = [
+        eval_v3_dir / "qwen3_4b_base_nothink_jfleg_summary.json",
+        eval_v3_dir / "qwen3_4b_heuristic_gated_jfleg_summary.json",
+        eval_v3_dir / "qwen3_4b_neural_hybrid_jfleg_summary.json",
+    ]
+    if not all(p.is_file() for p in required):
+        return
+
+    def _m(sys_name: str, bench: str, key: str) -> float:
+        d = json.loads((eval_v3_dir / f"{sys_name}_{bench}_summary.json").read_text(encoding="utf-8"))
+        return float(d["metrics"][key])
+
+    fig = plt.figure(figsize=(7.6, 7.6))
+    gs = fig.add_gridspec(2, 1, left=0.14, right=0.93, top=0.89, bottom=0.11, hspace=0.48)
+    ax1 = fig.add_subplot(gs[0])
+    ax2 = fig.add_subplot(gs[1])
+    _add_surface_backdrop(fig, ax1, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.055)
+    _add_surface_backdrop(fig, ax2, pad_x=0.095, pad_y_top=0.065, pad_y_bot=0.075)
+
+    benches = ["jfleg", "wi_locness", "coedit"]
+    bench_labels = ["JFLEG\n(n=747)", "W&I+LOCNESS\n(n=747)", "CoEdIT\n(n=747)"]
+    base_gleu = [_m("qwen3_4b_base_nothink", b, "gleu") for b in benches]
+    rule_gleu = [_m("qwen3_4b_heuristic_gated", b, "gleu") for b in benches]
+    judge_gleu = [_m("qwen3_4b_neural_hybrid", b, "gleu") for b in benches]
+
+    if lang == "ko":
+        ax1.set_title("8칩 Qwen3-4B 전체 벤치마크 GLEU (n=747)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
+        ax1.set_ylabel("GLEU (높을수록 우수)")
+        ax2.set_title("2칩(1B) vs 8칩(4B) tpu-sync 가중치 동기화 시간 (초)", loc="left", fontsize=11.1, fontweight="bold", pad=12)
+        ax2.set_ylabel("초 / 스텝 (낮을수록 우수)")
+        lbl_base, lbl_rule, lbl_judge = "Base (no-think)", "Multi-Obj Rules", "Rules + Judges"
+        sync_cats = ["Gemma 3 1B\n2 x v6e-1 (2 GB)", "Qwen3-4B (Rules)\n2 x v6e-4 (8 GB)", "Qwen3-4B (Judges)\n2 x v6e-4 (8 GB)"]
+    else:
+        ax1.set_title("8-Chip Qwen3-4B Full Benchmark GLEU (n=747)", loc="left", fontsize=11.3, fontweight="bold", pad=12)
+        ax1.set_ylabel("GLEU (Higher is Better)")
+        ax2.set_title("Flat tpu-sync Latency Across 4x Model Scale (s/step)", loc="left", fontsize=11.1, fontweight="bold", pad=12)
+        ax2.set_ylabel("Seconds / Step (Lower is Better)")
+        lbl_base, lbl_rule, lbl_judge = "Base (no-think)", "Multi-Obj Rules", "Rules + Judges"
+        sync_cats = ["Gemma 3 1B\n2 x v6e-1 (2 GB)", "Qwen3-4B (Rules)\n2 x v6e-4 (8 GB)", "Qwen3-4B (Judges)\n2 x v6e-4 (8 GB)"]
+
+    x = np.arange(len(benches))
+    w = 0.24
+    ax1.set_xlim(-0.55, 2.55)
+    ax1.set_ylim(0, 78)
+    ax1.set_yticks([0, 20, 40, 60])
+    _draw_rounded_bars(ax1, x - w - 0.015, base_gleu, w * 0.92, [SERIES_LIGHT] * 3, [(f"{v:.1f}", False) for v in base_gleu], label_fontsize=7.8)
+    _draw_rounded_bars(ax1, x, rule_gleu, w * 0.92, [SERIES_MID] * 3, [(f"{v:.1f}", False) for v in rule_gleu], label_fontsize=7.8)
+    _draw_rounded_bars(ax1, x + w + 0.015, judge_gleu, w * 0.92, [INK_DARK] * 3, [(f"{v:.1f}", True) for v in judge_gleu], label_fontsize=8.0)
+    ax1.set_xticks(x, bench_labels, fontsize=9.2, fontweight="semibold")
+    ax1.legend(
+        handles=[
+            patches.Patch(facecolor=SERIES_LIGHT, edgecolor="none", label=lbl_base),
+            patches.Patch(facecolor=SERIES_MID, edgecolor="none", label=lbl_rule),
+            patches.Patch(facecolor=INK_DARK, edgecolor="none", label=lbl_judge),
+        ],
+        frameon=False,
+        loc="upper right",
+        ncol=3,
+        fontsize=8.0,
+    )
+    style_axes(ax1, "y")
+
+    sync_vals = [1.67, 1.64, 1.66]
+    x2 = np.arange(3)
+    ax2.set_xlim(-0.55, 2.55)
+    ax2.set_ylim(0, 2.65)
+    ax2.set_yticks([0, 0.5, 1.0, 1.5, 2.0])
+    _draw_rounded_bars(
+        ax2,
+        x2,
+        sync_vals,
+        0.44,
+        [SERIES_MID, "#374151", INK_DARK],
+        [(f"{v:.2f}s", True) for v in sync_vals],
+        label_fontsize=9.2,
+    )
+    ax2.set_xticks(x2, sync_cats, fontsize=8.8, fontweight="semibold")
+    style_axes(ax2, "y")
+
+    save_round_square(fig, output)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate borderless round-square monotone charts for blog.sungmin.me")
     parser.add_argument("--results-json", type=Path, required=True)
@@ -606,6 +690,7 @@ def main() -> None:
     plot_reward_hacking_tradeoff(data, args.output_dir / f"reward-hacking-tradeoff{suffix}.png", args.lang)
     plot_torchtpu_profiling(data, args.output_dir / f"torchtpu-step-profiling{suffix}.png", args.lang)
     plot_weight_sync_comparison(data, args.output_dir / f"weight-sync-comparison{suffix}.png", args.lang)
+    plot_multichip_scaling(args.output_dir / f"multichip-scaling{suffix}.png", args.lang, args.results_json.parent / "eval_v3")
     print(f"Generated borderless round-square charts in {args.output_dir} (lang={args.lang})")
 
 

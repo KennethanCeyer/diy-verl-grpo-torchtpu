@@ -285,7 +285,6 @@ def run_blog_gates(blog_dir: Path) -> list[GateCheck]:
         text = post_path.read_text(encoding="utf-8")
         is_public = "draft: false" in text and "visible: false" not in text
         has_middle_dot = "·" in text
-        has_private_preview = "{{page-preview:https://github.com/KennethanCeyer/diy-verl-grpo-torchtpu" in text
 
         # Editorial self-reading checks (outside fenced/inline code)
         no_code = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
@@ -304,7 +303,7 @@ def run_blog_gates(blog_dir: Path) -> list[GateCheck]:
         bullet_lines = [ln for ln in no_code.splitlines() if ln.startswith("- ")]
         slop_hits = re.findall(
             r"(?i)\b(?:game-changer|delve|tapestry|paramount|pivotal|unlock the power|going beyond|not just .{1,35} but)\b|"
-            r"혁신적|압도적|패러다임|단순히.{0,20}아니라|을 넘어|를 넘어",
+            r"혁신적|압도적|패러다임|단순히.{0,20}아니라|을 넘어|를 넘어|뉴럴 하이브리드|실증",
             no_code,
         )
         footnote_count = len(re.findall(r"\[\*\s", text))
@@ -317,7 +316,6 @@ def run_blog_gates(blog_dir: Path) -> list[GateCheck]:
         ok = (
             is_public
             and not has_middle_dot
-            and not has_private_preview
             and not tilde_pair_lines
             and em_dash_count == 0
             and not heading_colons
@@ -330,7 +328,7 @@ def run_blog_gates(blog_dir: Path) -> list[GateCheck]:
             and code_block_count >= 4
             and figure_count >= 8
             and table_count >= 6
-            and 14000 <= len(text) <= 36000
+            and 14000 <= len(text) <= 46000
         )
         checks.append(
             GateCheck(

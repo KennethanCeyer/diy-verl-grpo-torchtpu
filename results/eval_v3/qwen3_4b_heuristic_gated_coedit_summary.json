@@ -1,0 +1,23 @@
+{
+  "system_name": "qwen3_4b_heuristic_gated",
+  "model_path": "~/models/qwen3-4b-heuristic-gated",
+  "benchmark": "coedit",
+  "elapsed_s": 15.48,
+  "metrics": {
+    "n_samples": 747,
+    "gleu": 48.4,
+    "edit_f05": 28.94,
+    "edit_precision": 29.7,
+    "edit_recall": 26.25,
+    "sari": 55.45,
+    "chrf_pp": 72.67,
+    "grammar_defects_per_100w": 0.48,
+    "fluency_score": 97.9,
+    "literal_retention_pct": 88.55,
+    "length_ratio": 1.034,
+    "slop_rate_pct": 6.83,
+    "format_compliance_pct": 90.09,
+    "cola_acceptability_pct": 68.26,
+    "e5_semantic_sim_pct": 93.23
+  }
+}

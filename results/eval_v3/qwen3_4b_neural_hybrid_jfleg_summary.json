@@ -1,0 +1,23 @@
+{
+  "system_name": "qwen3_4b_neural_hybrid",
+  "model_path": "~/models/qwen3-4b-neural-hybrid",
+  "benchmark": "jfleg",
+  "elapsed_s": 13.35,
+  "metrics": {
+    "n_samples": 747,
+    "gleu": 57.67,
+    "edit_f05": 54.03,
+    "edit_precision": 53.08,
+    "edit_recall": 58.18,
+    "sari": 62.47,
+    "chrf_pp": 87.56,
+    "grammar_defects_per_100w": 0.13,
+    "fluency_score": 99.54,
+    "literal_retention_pct": 66.67,
+    "length_ratio": 1.099,
+    "slop_rate_pct": 1.87,
+    "format_compliance_pct": 99.33,
+    "cola_acceptability_pct": 86.89,
+    "e5_semantic_sim_pct": 92.25
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "system_name": "qwen3_4b_base_nothink",
+  "model_path": "~/models/Qwen3-4B",
+  "benchmark": "ko_writing",
+  "elapsed_s": 0.2,
+  "metrics": {
+    "n_samples": 20,
+    "gleu": 16.74,
+    "edit_f05": 3.36,
+    "edit_precision": 4.35,
+    "edit_recall": 1.75,
+    "sari": 51.54,
+    "chrf_pp": 66.44,
+    "grammar_defects_per_100w": 0.55,
+    "fluency_score": 86.1,
+    "literal_retention_pct": 100.0,
+    "length_ratio": 1.308,
+    "slop_rate_pct": 40.0,
+    "format_compliance_pct": 0.0,
+    "cola_acceptability_pct": 85.44,
+    "e5_semantic_sim_pct": 95.06
+  }
+}

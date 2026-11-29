@@ -188,7 +188,7 @@ def plot_architecture(output: Path, lang: str) -> None:
     # Host CPU Reward Worker (right)
     _rbox(ax, 0.54, 0.405, 0.43, 0.34, fill=BG_SURFACE_ALT, rounding=0.036)
     ax.text(0.755, 0.718, "HOST CPU WORKERS", fontsize=8.0, fontweight="bold", color=INK_MUTED, ha="center", va="top")
-    ax.text(0.755, 0.672, "Neural-Hybrid Reward", fontsize=11.0, fontweight="bold", color=INK_DARK, ha="center", va="center")
+    ax.text(0.755, 0.672, "Reward Engine", fontsize=11.0, fontweight="bold", color=INK_DARK, ha="center", va="center")
 
     # 3 visual mini-bars inside CPU Reward card
     bars = [("RoBERTa-CoLA", 0.30, INK_DARK), ("Multilingual-E5", 0.30, "#374151"), ("Edit-F0.5 + Gate", 0.40, SERIES_MID)]
