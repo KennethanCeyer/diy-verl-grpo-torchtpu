@@ -341,6 +341,30 @@ def run_blog_gates(blog_dir: Path) -> list[GateCheck]:
             )
         )
 
+        # Also validate rendered Next.js SSG HTML if built (catches CommonMark bold/footnote/KaTeX leaks)
+        html_path = blog_dir / ".next" / "server" / "app" / lang / "posts" / f"{slug}.html"
+        if html_path.is_file():
+            raw_html = html_path.read_text(encoding="utf-8")
+            dom = re.sub(r"<script\b[^>]*>.*?</script>", "", raw_html, flags=re.DOTALL)
+            dom = re.sub(r"<style\b[^>]*>.*?</style>", "", dom, flags=re.DOTALL)
+            dom_no_pre = re.sub(r"<pre\b[^>]*>.*?</pre>", "", dom, flags=re.DOTALL)
+            raw_bold = len(re.findall(r"\*\*", dom_no_pre))
+            raw_fn = len(re.findall(r"\[\*", dom_no_pre))
+            raw_sup = len(re.findall(r"\(\^", dom_no_pre))
+            raw_sc = len(re.findall(r"\{\{", dom_no_pre))
+            del_tags = len(re.findall(r"<del\b", dom_no_pre))
+            katex_err = len(re.findall(r"katex-error", dom_no_pre, flags=re.I))
+            prev_err = len(re.findall(r"Preview unavailable", dom_no_pre))
+            html_ok = (raw_bold + raw_fn + raw_sup + raw_sc + del_tags + katex_err + prev_err) == 0
+            checks.append(
+                GateCheck(
+                    f"rendered_html_{lang}",
+                    html_ok,
+                    f"raw_bold={raw_bold}, raw_fn={raw_fn}, raw_sup={raw_sup}, raw_sc={raw_sc}, "
+                    f"del={del_tags}, katex_err={katex_err}, preview_err={prev_err}",
+                )
+            )
+
     return checks
 
 
