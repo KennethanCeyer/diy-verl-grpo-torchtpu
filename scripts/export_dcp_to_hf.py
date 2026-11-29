@@ -59,7 +59,7 @@ def export_dcp_to_hf(dcp_dir: Path, base_model_dir: Path, output_dir: Path) -> N
     metadata = reader.read_metadata()
 
     # Load ONLY model parameter tensors (skip optimizer / dataloader / lr_scheduler keys)
-    model_prefixes = ("tok_embeddings.", "layers.", "norm.", "output.")
+    model_prefixes = ("tok_embeddings.", "layers.", "norm.", "output.", "lm_head.")
     state_dict: dict[str, torch.Tensor] = {}
     for key, tensor_md in metadata.state_dict_metadata.items():
         if not key.startswith(model_prefixes):
@@ -82,6 +82,13 @@ def export_dcp_to_hf(dcp_dir: Path, base_model_dir: Path, output_dir: Path) -> N
         if tie_embeddings and k == "lm_head.weight" and "model.embed_tokens.weight" in hf_sd:
             continue
         clean_sd[k] = v.detach().to(device="cpu", dtype=torch.bfloat16).contiguous()
+
+    index_path = base_model_dir / "model.safetensors.index.json"
+    if index_path.is_file():
+        expected_keys = set(json.loads(index_path.read_text(encoding="utf-8")).get("weight_map", {}).keys())
+        missing_keys = sorted(expected_keys - set(clean_sd.keys()))
+        if missing_keys:
+            raise RuntimeError(f"Export missing {len(missing_keys)} base HF keys, e.g. {missing_keys[:5]}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     safetensors_path = output_dir / "model.safetensors"
