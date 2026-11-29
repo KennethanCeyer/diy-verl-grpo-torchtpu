@@ -77,8 +77,26 @@ case "${MODEL_SIZE,,}" in
     LR="${LR:-2e-6}"
     FUSE_QKV="True"
     ;;
+  8b)
+    DEFAULT_MODEL_PATH="${HOME}/models/Qwen3-8B"
+    N_CHIPS_TRAINER="${N_CHIPS_TRAINER:-8}"
+    N_CHIPS_ROLLOUT="${N_CHIPS_ROLLOUT:-8}"
+    TRAIN_BSZ="${TRAIN_BSZ:-64}"
+    MINI_BSZ="${MINI_BSZ:-64}"
+    MICRO_BSZ="${MICRO_BSZ:-2}"
+    ROLLOUT_N="${ROLLOUT_N:-8}"
+    MAX_PROMPT_LEN="${MAX_PROMPT_LEN:-512}"
+    MAX_RESPONSE_LEN="${MAX_RESPONSE_LEN:-512}"
+    MAX_NUM_SEQS="${MAX_NUM_SEQS:-256}"
+    PAD_BUCKET="${PAD_BUCKET:-512}"
+    TOTAL_STEPS="${TOTAL_STEPS:-250}"
+    SAVE_FREQ="${SAVE_FREQ:-250}"
+    TEST_FREQ="${TEST_FREQ:-50}"
+    LR="${LR:-1.5e-6}"
+    FUSE_QKV="True"
+    ;;
   *)
-    echo "Unsupported MODEL_SIZE=${MODEL_SIZE}. Choose gemma3-1b, 0.6B, 1.7B, or 4B." >&2
+    echo "Unsupported MODEL_SIZE=${MODEL_SIZE}. Choose gemma3-1b, 0.6B, 1.7B, 4B, or 8B." >&2
     exit 1
     ;;
 esac

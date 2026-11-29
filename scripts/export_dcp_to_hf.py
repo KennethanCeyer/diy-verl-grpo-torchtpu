@@ -32,7 +32,16 @@ def _build_state_dict_adapter(base_model_dir: Path) -> tuple[object, bool]:
         from torchtitan.models.qwen3 import Qwen3StateDictAdapter, model_registry
 
         hidden = int(cfg_json.get("hidden_size", 2560))
-        flavor = "4B" if hidden >= 2560 else ("1.7B" if hidden >= 2048 else "0.6B")
+        if hidden >= 5120:
+            flavor = "14B"
+        elif hidden >= 4096:
+            flavor = "8B"
+        elif hidden >= 2560:
+            flavor = "4B"
+        elif hidden >= 2048:
+            flavor = "1.7B"
+        else:
+            flavor = "0.6B"
         return Qwen3StateDictAdapter(model_registry(flavor).model, hf_assets_path=str(base_model_dir)), tie_embeddings
 
     from plugins.gemma3_torchtitan_tpu import (

@@ -535,6 +535,7 @@ def main() -> None:
     parser.add_argument("--repeat-train", type=int, default=8, help="Repeat factor for seed train split")
     parser.add_argument("--max-train", type=int, default=4000, help="Max train examples")
     parser.add_argument("--max-val", type=int, default=256, help="Max val examples")
+    parser.add_argument("--ko-repeat", type=int, default=30, help="Repeat factor for Korean curated train split")
     args = parser.parse_args()
 
     if args.mode == "seed":
@@ -545,7 +546,7 @@ def main() -> None:
         )
     elif args.mode == "curated_bilingual":
         train_path, val_path = prepare_curated_bilingual_dataset(
-            args.output_dir, max_train=args.max_train, max_val=args.max_val
+            args.output_dir, max_train=args.max_train, max_val=args.max_val, ko_repeat=args.ko_repeat
         )
     else:
         train_path, val_path = prepare_coedit_dataset(
